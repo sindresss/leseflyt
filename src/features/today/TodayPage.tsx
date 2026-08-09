@@ -181,10 +181,17 @@ export function TodayPage() {
           title={dayOffset < 0 ? 'Planen begynner snart' : 'Ingen økt planlagt i dag'}
           description={
             dayOffset < 0
-              ? `Første lille økt er ${formatDate(snapshot.plan.currentStartDate, 'EEEE d. MMMM')}.`
+              ? `Første lille økt er ${formatDate(snapshot.plan.currentStartDate, 'EEEE d. MMMM', 'inline')}.`
               : dayOffset > 76
                 ? 'Planperioden er ferdig. Bøkene og refleksjonene dine er fortsatt her.'
                 : 'En fri dag er også en del av rytmen.'
+          }
+          action={
+            dayOffset < 0 ? (
+              <Button variant="secondary" onClick={() => navigate('/plan')}>
+                Se første uke <ArrowRight aria-hidden="true" />
+              </Button>
+            ) : undefined
           }
         />
       )}

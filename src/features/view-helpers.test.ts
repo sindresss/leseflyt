@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, createDefaultSettings, createSeedBooks, generatePlan } from '../domain';
 import type { AppSnapshot, PlanAdjustment } from '../domain/types';
-import { flexDateForWeek, formatProgressPercent, projectedTaskRanges } from './view-helpers';
+import {
+  flexDateForWeek,
+  formatDate,
+  formatProgressPercent,
+  projectedTaskRanges,
+} from './view-helpers';
 
 const NOW = '2026-01-01T10:00:00.000Z';
 
@@ -103,4 +108,26 @@ describe('prosentvis bokprogresjon', () => {
   ])('formaterer %s av %s som %s', (position, total, expected) => {
     expect(formatProgressPercent(position, total)).toBe(expected);
   });
+});
+
+describe('norske kalenderdatoer', () => {
+  it.each([
+    ['2026-03-30', 'mandag', 'Mandag'],
+    ['2026-03-31', 'tirsdag', 'Tirsdag'],
+    ['2026-04-01', 'onsdag', 'Onsdag'],
+    ['2026-04-02', 'torsdag', 'Torsdag'],
+    ['2026-04-03', 'fredag', 'Fredag'],
+    ['2026-04-04', 'lørdag', 'Lørdag'],
+    ['2026-04-05', 'søndag', 'Søndag'],
+  ])('skiller setning og frittstående etikett for %s', (date, inline, standalone) => {
+    expect(formatDate(date, 'EEEE', 'inline')).toBe(inline);
+    expect(formatDate(date, 'EEEE')).toBe(standalone);
+  });
+
+  it.each(['2026-03-29', '2026-10-25'])(
+    'beholder kalenderdatoen gjennom sommertidsskiftet %s',
+    (date) => {
+      expect(formatDate(date, 'yyyy-MM-dd', 'inline')).toBe(date);
+    },
+  );
 });

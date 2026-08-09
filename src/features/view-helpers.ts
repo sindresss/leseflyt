@@ -67,9 +67,16 @@ export function flexDateForWeek(
   return flexDate;
 }
 
-export function formatDate(date: string, pattern = 'EEEE d. MMMM'): string {
+export type DateTextContext = 'standalone' | 'inline';
+
+export function formatDate(
+  date: string,
+  pattern = 'EEEE d. MMMM',
+  context: DateTextContext = 'standalone',
+): string {
   const value = format(parseISO(date), pattern, { locale: nb });
-  return value.charAt(0).toUpperCase() + value.slice(1);
+  if (context === 'inline' || value.length === 0) return value;
+  return value.charAt(0).toLocaleUpperCase('nb-NO') + value.slice(1);
 }
 
 export function formatShortDate(date: string): string {

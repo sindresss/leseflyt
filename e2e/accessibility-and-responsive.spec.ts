@@ -149,7 +149,7 @@ test.describe('tilgjengelighet og responsive flater', () => {
     await expectSafeOnboardingFrame();
 
     await page.getByRole('button', { name: 'Fortsett' }).click();
-    await expect(page.getByRole('heading', { name: 'Bekreft startposisjon' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Hvor langt har du kommet?' })).toBeVisible();
     await expectSafeOnboardingFrame();
 
     await page.getByRole('button', { name: 'Fortsett' }).click();

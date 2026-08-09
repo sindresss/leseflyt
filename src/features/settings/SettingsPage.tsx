@@ -310,7 +310,7 @@ export function SettingsPage() {
         </div>
       </SettingsSection>
 
-      <p className="app-version">LESERFLYT · Lokal PWA · schemaVersion 1</p>
+      <p className="app-version">LESERFLYT · Lokal PWA · dataskjema 1</p>
       <ImportModal open={importOpen} onClose={() => setImportOpen(false)} />
       <DeleteAllModal open={deleteOpen} onClose={() => setDeleteOpen(false)} />
     </div>

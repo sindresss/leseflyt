@@ -13,11 +13,11 @@ test.describe('onboarding og leseøkter', () => {
     await expect(page.getByRole('heading', { name: 'Velg startdato' })).toBeVisible();
     await expect(page.getByLabel('Startdato')).toHaveValue(today);
     await page.getByRole('button', { name: /Fortsett/ }).click();
-    await page.getByLabel('Startposisjon for Transitions').fill('12');
+    await page.getByLabel('Sist leste side for Transitions').fill('12');
     await page.reload();
 
-    await expect(page.getByRole('heading', { name: 'Bekreft startposisjon' })).toBeVisible();
-    await expect(page.getByLabel('Startposisjon for Transitions')).toHaveValue('12');
+    await expect(page.getByRole('heading', { name: 'Hvor langt har du kommet?' })).toBeVisible();
+    await expect(page.getByLabel('Sist leste side for Transitions')).toHaveValue('12');
     await page.getByRole('button', { name: /Fortsett/ }).click();
     await page.getByLabel('Vanlig varighet').fill('24');
     await page.getByRole('button', { name: /Start leseplanen/ }).click();

@@ -12,6 +12,16 @@ import {
 import { TodayPage } from './TodayPage';
 
 describe('I dag', () => {
+  it('bruker liten forbokstav på ukedagen midt i en setning', () => {
+    const snapshot = makeSnapshot({ planStartDate: addDays(TEST_TODAY, 1) });
+
+    renderWithApp(<TodayPage />, makeApp(snapshot));
+
+    expect(screen.getByText('Første lille økt er tirsdag 31. mars.')).toBeVisible();
+    expect(screen.queryByText(/er Tirsdag/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Se første uke/ })).toBeVisible();
+  });
+
   it('viser én dynamisk oppgave med én hovedhandling', () => {
     renderWithApp(<TodayPage />);
 

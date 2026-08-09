@@ -43,9 +43,10 @@ export async function completeOnboarding(
   await page.getByLabel('Startdato').fill(options.startDate ?? norwayToday());
 
   await page.getByRole('button', { name: /Fortsett/ }).click();
-  await expect(page.getByRole('heading', { name: 'Bekreft startposisjon' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hvor langt har du kommet?' })).toBeVisible();
   for (const [title, position] of Object.entries(options.positions ?? {})) {
-    await page.getByLabel(`Startposisjon for ${title}`).fill(String(position));
+    const unit = title === 'Meditations for Mortals' ? 'dagstekst' : 'side';
+    await page.getByLabel(`Sist leste ${unit} for ${title}`).fill(String(position));
   }
 
   await page.getByRole('button', { name: /Fortsett/ }).click();

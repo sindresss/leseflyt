@@ -118,7 +118,7 @@ export function OnboardingPage() {
             </label>
             {selectedWeekday && (
               <p className="field-hint">
-                Planen starter denne {selectedWeekday}. Hele rytmen følger datoen du velger.
+                Planen starter {selectedWeekday}. Hele rytmen følger datoen du velger.
               </p>
             )}
           </div>
@@ -127,11 +127,11 @@ export function OnboardingPage() {
         {step === 3 && (
           <div className="onboarding-form onboarding-books">
             <p className="eyebrow">Dine fem bøker</p>
-            <h1 tabIndex={-1}>Bekreft startposisjon</h1>
+            <h1 tabIndex={-1}>Hvor langt har du kommet?</h1>
             <p>
               {isReplay
                 ? 'Startposisjonene beholdes, slik at økter og bokmerker forblir urørt.'
-                : 'Side 1 betyr første nummererte side. Du kan endre dette senere.'}
+                : '0 betyr ikke begynt. Har du lest side 20, skriver du 20. Du kan endre dette senere.'}
             </p>
             <div className="book-position-list">
               {orderedBooks(snapshot).map((book) => (
@@ -147,7 +147,7 @@ export function OnboardingPage() {
                   <span className="compact-number">
                     <span>{book.unit === 'day' ? 'Dag' : 'Side'}</span>
                     <input
-                      aria-label={`Startposisjon for ${book.shortTitle}`}
+                      aria-label={`Sist leste ${book.unit === 'day' ? 'dagstekst' : 'side'} for ${book.shortTitle}`}
                       type="number"
                       min="0"
                       max={book.totalUnits}

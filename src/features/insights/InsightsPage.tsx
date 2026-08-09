@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Clock3, Feather, TimerReset } from 'lucide-react';
+import { ArrowRight, BookOpen, ChevronDown, Clock3, Feather, TimerReset } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
 import { calculateInsights } from '../../domain';
@@ -31,6 +31,11 @@ export function InsightsPage() {
         eyebrow="Oversikt, ikke vurdering"
         title="Innsikt"
         description="Det du faktisk har lest, og rytmen som har fått plass."
+        action={
+          <Link to="/refleksjoner" className="page-header-link">
+            Refleksjoner <ArrowRight aria-hidden="true" />
+          </Link>
+        }
       />
 
       <section className="insight-progress" aria-labelledby="content-progress-title">
@@ -60,7 +65,7 @@ export function InsightsPage() {
       <section className="insight-numbers" aria-labelledby="reading-in-numbers-title">
         <p className="eyebrow">Faktisk lesing</p>
         <h2 id="reading-in-numbers-title">Lesingen i tall</h2>
-        <dl>
+        <dl className="insight-number-list">
           <div>
             <dt>
               <BookOpen aria-hidden="true" /> Sider lest med Leseflyt
@@ -80,34 +85,41 @@ export function InsightsPage() {
             <dd>{insights.sessionCount}</dd>
           </div>
           <div>
-            <dt>Korte økter</dt>
-            <dd>{insights.shortSessionCount}</dd>
-          </div>
-          <div>
-            <dt>Aktive lesedager · 7 dager</dt>
-            <dd>{insights.activeDays7}</dd>
-          </div>
-          <div>
             <dt>Aktive lesedager · 30 dager</dt>
             <dd>{insights.activeDays30}</dd>
           </div>
-          <div>
-            <dt>Snitt per sideøkt</dt>
-            <dd>
-              {insights.averagePagesPerSession
-                ? `${insights.averagePagesPerSession.toFixed(1).replace('.', ',')} sider`
-                : 'Beregnes etter en økt'}
-            </dd>
-          </div>
-          <div>
-            <dt>Gjennomsnittlig økt</dt>
-            <dd>
-              {insights.averageSessionMinutes
-                ? `${Math.round(insights.averageSessionMinutes)} min`
-                : 'Beregnes etter en økt'}
-            </dd>
-          </div>
         </dl>
+        <details className="insight-more">
+          <summary>
+            Flere tall <ChevronDown aria-hidden="true" />
+          </summary>
+          <dl className="insight-number-list insight-number-list--secondary">
+            <div>
+              <dt>Korte økter</dt>
+              <dd>{insights.shortSessionCount}</dd>
+            </div>
+            <div>
+              <dt>Aktive lesedager · 7 dager</dt>
+              <dd>{insights.activeDays7}</dd>
+            </div>
+            <div>
+              <dt>Snitt per sideøkt</dt>
+              <dd>
+                {insights.averagePagesPerSession
+                  ? `${insights.averagePagesPerSession.toFixed(1).replace('.', ',')} sider`
+                  : 'Beregnes etter en økt'}
+              </dd>
+            </div>
+            <div>
+              <dt>Gjennomsnittlig økt</dt>
+              <dd>
+                {insights.averageSessionMinutes
+                  ? `${Math.round(insights.averageSessionMinutes)} min`
+                  : 'Beregnes etter en økt'}
+              </dd>
+            </div>
+          </dl>
+        </details>
       </section>
 
       <section className="book-progress-list" aria-labelledby="progress-per-book-title">
@@ -147,19 +159,23 @@ export function InsightsPage() {
             Korte økter teller her. Sideprogresjonen over viser bare det du faktisk har lest.
           </small>
         </div>
-        <div className="rhythm-bars">
+        <div className="rhythm-bars" role="list" aria-label="Aktive lesedager per planuke">
           {insights.weeklyRhythm.map(({ week, activeDays, plannedDays }) => {
             return (
               <div
                 key={week}
-                title={`Uke ${week}: ${activeDays} aktive dager av ${plannedDays} planlagte`}
+                role="listitem"
+                aria-label={`Uke ${week}: ${activeDays} aktive dager av ${plannedDays} planlagte`}
               >
                 <span
+                  aria-hidden="true"
+                  className={activeDays === 0 ? 'is-empty' : undefined}
                   style={{
-                    height: `${Math.max(6, (activeDays / Math.max(1, plannedDays)) * 100)}%`,
+                    height:
+                      activeDays === 0 ? '0' : `${(activeDays / Math.max(1, plannedDays)) * 100}%`,
                   }}
                 />
-                <small>{week}</small>
+                <small aria-hidden="true">{week}</small>
               </div>
             );
           })}
