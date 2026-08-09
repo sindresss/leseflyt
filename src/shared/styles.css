@@ -1484,6 +1484,7 @@ p {
 
 .section-heading-row {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-4);
   align-items: flex-start;
   justify-content: space-between;
@@ -1494,6 +1495,10 @@ p {
 .section-heading-row h2,
 .section-heading-row p {
   margin-block-end: 0;
+}
+
+.section-heading-row > * {
+  min-inline-size: 0;
 }
 
 .section-heading-row > svg {
@@ -3303,6 +3308,7 @@ p {
   font-size: clamp(1.25rem, 4vw, 1.75rem);
   font-variant-numeric: tabular-nums;
   font-weight: 560;
+  overflow-wrap: anywhere;
 }
 
 .book-metrics {
