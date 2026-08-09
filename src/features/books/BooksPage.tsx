@@ -1,10 +1,11 @@
 import { ArrowRight, Clock3 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
-import { BookSpine, PageHeader, ProgressBar } from '../../shared/ui';
+import { BookCover, PageHeader, ProgressBar } from '../../shared/ui';
 import {
   currentBookmark,
   formatMinutes,
+  formatProgressPercent,
   formatShortDate,
   orderedBooks,
   sessionsForBook,
@@ -22,7 +23,7 @@ export function BooksPage() {
       <div className="book-list">
         {orderedBooks(snapshot).map((book) => {
           const position = currentBookmark(snapshot, book.id);
-          const percent = Math.min(100, Math.round((position / book.totalUnits) * 100));
+          const percentLabel = formatProgressPercent(position, book.totalUnits);
           const sessions = sessionsForBook(snapshot, book.id);
           const minutes = sessions.reduce((sum, session) => sum + (session.activeSeconds ?? 0), 0);
           const nextTask = snapshot.tasks
@@ -34,8 +35,18 @@ export function BooksPage() {
             )
             .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate))[0];
           return (
-            <Link to={`/boker/${book.id}`} className="book-list-item" key={book.id}>
-              <BookSpine visualKey={book.visualKey} title={book.shortTitle} />
+            <Link
+              to={`/boker/${book.id}`}
+              className="book-list-item"
+              aria-label={`${book.shortTitle} – ${percentLabel} fullført`}
+              key={book.id}
+            >
+              <BookCover
+                bookId={book.id}
+                title={book.shortTitle}
+                author={book.authors.join(' og ')}
+                decorative
+              />
               <div className="book-list-item__content">
                 <div className="book-list-item__title">
                   <div>
@@ -45,8 +56,11 @@ export function BooksPage() {
                   <ArrowRight aria-hidden="true" />
                 </div>
                 <ProgressBar
-                  value={percent}
+                  value={position}
+                  max={book.totalUnits}
                   label={`${position} av ${book.totalUnits} ${book.unit === 'day' ? 'dagstekster' : 'sider'}`}
+                  valueLabel={`${percentLabel} fullført`}
+                  showValue
                 />
                 <dl className="book-list-item__meta">
                   <div>

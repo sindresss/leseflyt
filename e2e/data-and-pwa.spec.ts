@@ -174,7 +174,7 @@ test.describe('data, ruter og PWA', () => {
       'Service-worker-test kjøres i Chromium.',
     );
     await completeOnboarding(page, { startDate: norwayToday() });
-    await page.goto('/#/plan');
+    await page.goto('/#/boker');
 
     const manifestHref = await page.locator('link[rel="manifest"]').getAttribute('href');
     expect(manifestHref).toBeTruthy();
@@ -197,11 +197,53 @@ test.describe('data, ruter og PWA', () => {
     await expect
       .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
       .toBe(true);
+    const coverImages = page.locator('.book-cover img');
+    await expect(coverImages).toHaveCount(5);
+    for (let index = 0; index < 5; index += 1) {
+      await coverImages.nth(index).scrollIntoViewIfNeeded();
+    }
+    await expect
+      .poll(() =>
+        coverImages.evaluateAll((images) =>
+          images.every(
+            (image) =>
+              image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0,
+          ),
+        ),
+      )
+      .toBe(true);
+    await expect(
+      page.evaluate(async () => {
+        const images = Array.from(document.querySelectorAll<HTMLImageElement>('.book-cover img'));
+        const cachedImages = await Promise.all(
+          images.map((image) =>
+            caches.match(image.currentSrc || image.src, { ignoreSearch: true }),
+          ),
+        );
+        return cachedImages.every(Boolean);
+      }),
+    ).resolves.toBe(true);
 
     await context.setOffline(true);
     try {
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await expect(page.getByRole('heading', { level: 1, name: 'Plan' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Bøker' })).toBeVisible();
+      const offlineCoverImages = page.locator('.book-cover img');
+      await expect(offlineCoverImages).toHaveCount(5);
+      await expect(page.locator('.book-cover--fallback')).toHaveCount(0);
+      for (let index = 0; index < 5; index += 1) {
+        await offlineCoverImages.nth(index).scrollIntoViewIfNeeded();
+      }
+      await expect
+        .poll(() =>
+          offlineCoverImages.evaluateAll((images) =>
+            images.every(
+              (image) =>
+                image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0,
+            ),
+          ),
+        )
+        .toBe(true);
     } finally {
       await context.setOffline(false);
     }

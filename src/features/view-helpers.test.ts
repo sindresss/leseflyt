@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, createDefaultSettings, createSeedBooks, generatePlan } from '../domain';
 import type { AppSnapshot, PlanAdjustment } from '../domain/types';
-import { flexDateForWeek, projectedTaskRanges } from './view-helpers';
+import { flexDateForWeek, formatProgressPercent, projectedTaskRanges } from './view-helpers';
 
 const NOW = '2026-01-01T10:00:00.000Z';
 
@@ -90,5 +90,17 @@ describe('projiserte oppgaveintervaller', () => {
 
     expect(first.start).toBe(11);
     expect(second.start).toBe(first.end + 1);
+  });
+});
+
+describe('prosentvis bokprogresjon', () => {
+  it.each([
+    [0, 224, '0 %'],
+    [1, 224, '<1 %'],
+    [18, 224, '8 %'],
+    [223, 224, '99 %'],
+    [224, 224, '100 %'],
+  ])('formaterer %s av %s som %s', (position, total, expected) => {
+    expect(formatProgressPercent(position, total)).toBe(expected);
   });
 });

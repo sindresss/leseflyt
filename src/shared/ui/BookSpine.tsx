@@ -1,45 +1,73 @@
-import type { Book } from '../../domain/types';
+import { useEffect, useState } from 'react';
+import goodEnoughJobCover from '../../assets/covers/good-enough-job.jpg';
+import meditationsCover from '../../assets/covers/meditations.jpg';
+import restOfDayCover from '../../assets/covers/rest-of-day.jpg';
+import transitionsCover from '../../assets/covers/transitions.jpg';
+import wineRouteCover from '../../assets/covers/wine-route.jpg';
+import type { BookId } from '../../domain/types';
 import { cn } from '../lib/cn';
 
-export type BookVisualKey = Book['visualKey'];
+const coverByBook: Record<BookId, { src: string; width: number; height: number }> = {
+  transitions: { src: transitionsCover, width: 720, height: 1080 },
+  'wine-route': { src: wineRouteCover, width: 717, height: 1080 },
+  'good-enough-job': { src: goodEnoughJobCover, width: 704, height: 1080 },
+  'rest-of-day': { src: restOfDayCover, width: 650, height: 1080 },
+  meditations: { src: meditationsCover, width: 704, height: 1080 },
+};
 
-export interface BookSpineProps {
+export interface BookCoverProps {
+  bookId: BookId;
   title: string;
   author?: string;
-  visualKey: BookVisualKey;
-  size?: 'small' | 'medium' | 'large';
-  large?: boolean;
+  size?: 'small' | 'list' | 'hero';
   decorative?: boolean;
   className?: string;
 }
 
-export function BookSpine({
+export function BookCover({
+  bookId,
   title,
   author,
-  visualKey,
-  size = 'medium',
-  large = false,
+  size = 'list',
   decorative = false,
   className,
-}: BookSpineProps) {
+}: BookCoverProps) {
+  const cover = coverByBook[bookId];
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => setImageFailed(false), [bookId]);
+
   return (
-    <div
+    <figure
       className={cn(
-        'book-spine',
-        `book-spine--${visualKey}`,
-        `book-spine--${large ? 'large' : size}`,
+        'book-cover',
+        `book-cover--${bookId}`,
+        `book-cover--${size}`,
+        imageFailed && 'book-cover--fallback',
         className,
       )}
       role={decorative ? undefined : 'img'}
       aria-hidden={decorative || undefined}
-      aria-label={decorative ? undefined : `${title}${author ? ` av ${author}` : ''}`}
+      aria-label={decorative ? undefined : `Omslaget til ${title}${author ? ` av ${author}` : ''}`}
     >
-      <span className="book-spine__headband" aria-hidden="true" />
-      <span className="book-spine__ornament" aria-hidden="true" />
-      <span className="book-spine__title">{title}</span>
-      {author ? <span className="book-spine__author">{author}</span> : null}
-      <span className="book-spine__tail" aria-hidden="true" />
-    </div>
+      {imageFailed ? (
+        <span className="book-cover__fallback" aria-hidden="true">
+          <strong>{title}</strong>
+          {author ? <small>{author}</small> : null}
+        </span>
+      ) : (
+        <img
+          src={cover.src}
+          alt=""
+          width={cover.width}
+          height={cover.height}
+          loading={size === 'hero' ? 'eager' : 'lazy'}
+          fetchPriority={size === 'hero' ? 'high' : 'auto'}
+          decoding="async"
+          onError={() => setImageFailed(true)}
+        />
+      )}
+    </figure>
   );
 }
 

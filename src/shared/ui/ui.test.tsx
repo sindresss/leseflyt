@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { Button } from './Button';
+import { BookCover } from './BookSpine';
 import { Modal } from './Dialog';
 import { TextField } from './Field';
 import { ProgressBar } from './ProgressBar';
@@ -22,6 +23,24 @@ describe('felles UI-komponenter', () => {
     const progress = screen.getByRole('progressbar', { name: 'Bokprogresjon' });
     expect(progress).toHaveAttribute('aria-valuenow', '100');
     expect(progress).toHaveAttribute('aria-valuetext', '100 %');
+  });
+
+  it('viser et typografisk reserveomslag dersom bildefilen ikke kan lastes', () => {
+    render(
+      <BookCover
+        bookId="transitions"
+        title="Transitions"
+        author="William Bridges og Susan Bridges"
+      />,
+    );
+
+    const cover = screen.getByRole('img', {
+      name: 'Omslaget til Transitions av William Bridges og Susan Bridges',
+    });
+    fireEvent.error(cover.querySelector('img')!);
+
+    expect(screen.getByText('Transitions')).toBeVisible();
+    expect(cover.querySelector('img')).not.toBeInTheDocument();
   });
 
   it('støtter både domenestatus og innholdsstyrt statusetikett', () => {

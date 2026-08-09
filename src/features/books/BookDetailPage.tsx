@@ -3,11 +3,12 @@ import { ArrowLeft, Clock3, Edit3, PenLine, Trash2 } from 'lucide-react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
 import type { ReadingSession } from '../../domain/types';
-import { BookSpine, Button, Divider, Modal, ProgressBar, StatusLabel } from '../../shared/ui';
+import { BookCover, Button, Divider, Modal, ProgressBar, StatusLabel } from '../../shared/ui';
 import {
   currentBookmark,
   formatDate,
   formatMinutes,
+  formatProgressPercent,
   formatShortDate,
   projectedTaskRanges,
   sessionsForBook,
@@ -36,7 +37,7 @@ export function BookDetailPage() {
 
   if (!book) return <Navigate to="/boker" replace />;
   const position = currentBookmark(snapshot, book.id);
-  const percent = Math.min(100, Math.round((position / book.totalUnits) * 100));
+  const percentLabel = formatProgressPercent(position, book.totalUnits);
   const sessions = sessionsForBook(snapshot, book.id);
   const seconds = sessions.reduce((sum, session) => sum + (session.activeSeconds ?? 0), 0);
   const units = sessions.reduce(
@@ -63,7 +64,13 @@ export function BookDetailPage() {
         <ArrowLeft aria-hidden="true" /> Alle bøker
       </Link>
       <header className="book-detail-hero">
-        <BookSpine visualKey={book.visualKey} title={book.shortTitle} large />
+        <BookCover
+          bookId={book.id}
+          title={book.shortTitle}
+          author={book.authors.join(' og ')}
+          size="hero"
+          decorative
+        />
         <div>
           <p className="eyebrow">{book.role}</p>
           <h1 tabIndex={-1}>{book.title}</h1>
@@ -82,9 +89,15 @@ export function BookDetailPage() {
               {position} av {book.totalUnits} {book.unit === 'day' ? 'dagstekster' : 'sider'}
             </h2>
           </div>
-          <strong className="large-percent">{percent} %</strong>
+          <strong className="large-percent">{percentLabel} fullført</strong>
         </div>
-        <ProgressBar value={percent} label="Bokprogresjon" hideValue />
+        <ProgressBar
+          value={position}
+          max={book.totalUnits}
+          label="Bokprogresjon"
+          valueLabel={`${percentLabel} fullført`}
+          hideValue
+        />
         <dl className="book-metrics">
           <div>
             <dt>{book.unit === 'day' ? 'Tekster lest' : 'Sider lest i appen'}</dt>

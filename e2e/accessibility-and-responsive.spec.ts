@@ -76,6 +76,8 @@ test.describe('tilgjengelighet og responsive flater', () => {
     for (const [route, heading] of [
       ['/i-dag', /God (morgen|ettermiddag|kveld)/],
       ['/plan', 'Plan'],
+      ['/boker', 'Bøker'],
+      ['/boker/transitions', 'Transitions'],
       ['/innstillinger', 'Innstillinger'],
     ] as const) {
       await page.goto(`/#${route}`);
@@ -84,6 +86,21 @@ test.describe('tilgjengelighet og responsive flater', () => {
       });
       await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
       await expectNoHorizontalOverflow(page);
+
+      if (route === '/boker') {
+        await expect(page.getByText('0 % fullført')).toHaveCount(5);
+        const rowsFit = await page
+          .locator('.book-list-item')
+          .evaluateAll((rows) => rows.every((row) => row.scrollWidth <= row.clientWidth));
+        expect(rowsFit).toBe(true);
+      }
+
+      if (route.startsWith('/boker')) {
+        await page.screenshot({
+          path: testInfo.outputPath(`text-zoom-200-${route.replaceAll('/', '-')}.png`),
+          fullPage: true,
+        });
+      }
     }
 
     await page.screenshot({ path: testInfo.outputPath('text-zoom-200.png'), fullPage: true });

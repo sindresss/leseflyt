@@ -82,6 +82,14 @@ export function formatMinutes(seconds?: number): string {
   return `${minutes} min`;
 }
 
+export function formatProgressPercent(position: number, total: number): string {
+  if (total <= 0 || position <= 0) return '0 %';
+  if (position >= total) return '100 %';
+  const percentage = (position / total) * 100;
+  if (percentage < 1) return '<1 %';
+  return `${Math.floor(percentage)} %`;
+}
+
 export function currentBookmark(snapshot: AppSnapshot, bookId: BookId): number {
   const book = snapshot.books.find((item) => item.id === bookId);
   if (!book) return 0;
