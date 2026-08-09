@@ -3856,6 +3856,7 @@ p {
 .export-grid > button > span,
 .reset-actions > button > span {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
 }
 
@@ -4027,7 +4028,12 @@ p {
 
   .settings-link-list small,
   .export-grid small,
-  .reset-actions small {
+  .reset-actions small,
+  .settings-link-list strong,
+  .export-grid strong,
+  .reset-actions strong {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
     white-space: normal;
   }
 }
