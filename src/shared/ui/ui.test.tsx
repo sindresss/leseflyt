@@ -50,6 +50,7 @@ describe('felles UI-komponenter', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Flytt økten' });
     expect(dialog).toHaveAccessibleDescription('Historikken beholdes.');
+    expect(screen.getAllByRole('button', { name: 'Lukk' })).toHaveLength(1);
 
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledOnce();

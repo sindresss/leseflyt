@@ -138,6 +138,8 @@ html {
   min-block-size: 100%;
   scroll-behavior: smooth;
   background: var(--page);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -304,7 +306,7 @@ p {
   inset-block-end: 0;
   inset-inline: 0;
   border-block-start: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  background: var(--surface);
   box-shadow: 0 -0.35rem 1.4rem rgb(44 35 31 / 7%);
   padding-block-end: env(safe-area-inset-bottom, 0px);
   -webkit-backdrop-filter: blur(1rem);
@@ -612,6 +614,16 @@ p {
   block-size: 1.1rem;
   flex: 0 0 auto;
   stroke-width: 1.8;
+}
+
+.ui-button > span {
+  display: inline-flex;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+  justify-content: center;
 }
 
 .ui-button:not(:disabled):active {
@@ -1493,6 +1505,7 @@ p {
 
 .field-label {
   display: grid;
+  min-inline-size: 0;
   gap: 0.5rem;
   color: var(--text);
   font-size: 0.9rem;
@@ -1504,6 +1517,8 @@ p {
 .field-label textarea,
 .reflection-editor textarea {
   inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   min-block-size: 2.9rem;
   padding: 0.68rem 0.8rem;
   border: 1px solid var(--border-strong);
@@ -1546,9 +1561,13 @@ p {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   inline-size: min(100%, 50rem);
+  min-inline-size: 0;
   min-block-size: calc(100vh - clamp(2rem, 8vw, 5rem));
   min-block-size: calc(100dvh - clamp(2rem, 8vw, 5rem));
   margin-inline: auto;
+  padding-block-start: max(var(--space-3), env(safe-area-inset-top, 0px));
+  padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px))
+    max(var(--space-4), env(safe-area-inset-right, 0px));
   outline: 0;
 }
 
@@ -1580,6 +1599,7 @@ p {
 
 .onboarding-stage {
   display: grid;
+  min-inline-size: 0;
   align-items: center;
   padding-block: clamp(2rem, 8vh, 5rem);
 }
@@ -1587,6 +1607,7 @@ p {
 .onboarding-welcome,
 .onboarding-form {
   inline-size: min(100%, 35rem);
+  min-inline-size: 0;
   margin-inline: auto;
 }
 
@@ -1635,7 +1656,14 @@ p {
 }
 
 .onboarding-form > .field-label {
+  inline-size: 100%;
   max-inline-size: 24rem;
+}
+
+.onboarding-form input[type='date'] {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .onboarding-form > .field-hint {
@@ -1756,6 +1784,7 @@ p {
   inset-block-end: 0;
   display: grid;
   grid-template-columns: 1fr auto;
+  min-inline-size: 0;
   gap: var(--space-4);
   align-items: center;
   padding-block: var(--space-4) max(var(--space-3), env(safe-area-inset-bottom, 0px));
@@ -2572,7 +2601,9 @@ p {
 
 .compact-select select,
 .week-navigator select {
+  block-size: 2.75rem;
   min-block-size: 2.75rem;
+  min-height: 2.75rem;
   padding: 0.5rem 2.1rem 0.5rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);

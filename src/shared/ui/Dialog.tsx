@@ -119,7 +119,8 @@ function DialogBase({
         className="ui-dialog-backdrop"
         type="button"
         onClick={onClose}
-        aria-label={closeLabel}
+        tabIndex={-1}
+        aria-hidden="true"
       />
       <div
         ref={panelRef}

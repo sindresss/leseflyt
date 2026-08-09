@@ -1,5 +1,6 @@
-import { format, parseISO } from 'date-fns';
-import { nb } from 'date-fns/locale';
+import { format } from 'date-fns/format';
+import { nb } from 'date-fns/locale/nb';
+import { parseISO } from 'date-fns/parseISO';
 import {
   addDays as addLocalDays,
   currentBookmark as calculateCurrentBookmark,
@@ -91,6 +92,38 @@ export function dynamicRange(snapshot: AppSnapshot, task: ReadingTask): DynamicR
   const book = snapshot.books.find((item) => item.id === task.bookId);
   if (!book) return { start: 0, end: 0, targetUnits: 0, finished: true };
   return calculateDynamicRange(task, book, currentBookmark(snapshot, task.bookId));
+}
+
+export function taskDisplayRange(snapshot: AppSnapshot, task: ReadingTask): DynamicRange {
+  if (task.status !== 'completed' && task.status !== 'shortCompleted') {
+    return dynamicRange(snapshot, task);
+  }
+
+  const book = snapshot.books.find((item) => item.id === task.bookId);
+  const completedSessions = snapshot.sessions.filter(
+    (session) =>
+      session.taskId === task.id &&
+      session.state === 'completed' &&
+      session.endPosition !== undefined,
+  );
+  if (!book || completedSessions.length === 0) return dynamicRange(snapshot, task);
+
+  const startPosition = Math.min(...completedSessions.map((session) => session.startPosition));
+  const endPosition = Math.max(...completedSessions.map((session) => session.endPosition ?? 0));
+  if (endPosition <= startPosition) {
+    return {
+      start: startPosition,
+      end: startPosition,
+      targetUnits: 0,
+      finished: startPosition >= book.totalUnits,
+    };
+  }
+  return {
+    start: Math.min(book.totalUnits, startPosition + 1),
+    end: Math.min(book.totalUnits, endPosition),
+    targetUnits: Math.max(0, endPosition - startPosition),
+    finished: endPosition >= book.totalUnits,
+  };
 }
 
 export function projectedTaskRanges(snapshot: AppSnapshot): Map<string, DynamicRange> {

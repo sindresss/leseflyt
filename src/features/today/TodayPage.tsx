@@ -22,6 +22,7 @@ import {
   formatDate,
   getBook,
   statusLabels,
+  taskDisplayRange,
   taskStatusTone,
 } from '../view-helpers';
 
@@ -142,7 +143,13 @@ export function TodayPage() {
           <div className="section-heading-row">
             <div>
               <p className="eyebrow">{tasks.length === 2 ? 'Dagens to økter' : 'Dagens lesing'}</p>
-              <h2 id="today-reading-title">Fortsett der du faktisk er</h2>
+              <h2 id="today-reading-title">
+                {allDone
+                  ? tasks.length === 2
+                    ? 'Dagens økter'
+                    : 'Dagens økt'
+                  : 'Fortsett der du faktisk er'}
+              </h2>
             </div>
             <BookOpen aria-hidden="true" />
           </div>
@@ -237,7 +244,7 @@ function TodayTaskCard({
 }) {
   const { snapshot } = useApp();
   const book = getBook(snapshot, task.bookId);
-  const range = dynamicRange(snapshot, task);
+  const range = taskDisplayRange(snapshot, task);
   const position = currentBookmark(snapshot, task.bookId);
   const done = rhythmDone.has(task.status) || range.finished;
 
@@ -250,11 +257,13 @@ function TodayTaskCard({
       <div className="today-task__body">
         <h3>{book.shortTitle}</h3>
         <p className="today-task__range">
-          {range.finished
-            ? 'Boken er ferdig'
-            : book.unit === 'day'
-              ? `Dagens tekst · dag ${range.start}`
-              : `Side ${range.start}–${range.end}`}
+          {task.status === 'shortCompleted' && range.targetUnits === 0 && book.unit === 'page'
+            ? 'Ingen sider registrert'
+            : range.finished
+              ? 'Boken er ferdig'
+              : book.unit === 'day'
+                ? `Dagens tekst · dag ${range.start}`
+                : `Side ${range.start}–${range.end}`}
         </p>
         <div className="today-task__meta">
           <span>

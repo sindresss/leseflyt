@@ -256,26 +256,27 @@ function FinishSessionModal({
   const session = app.snapshot.sessions.find((item) => item.id === sessionId);
   const task = app.snapshot.tasks.find((item) => item.id === session?.taskId);
   const book = task ? getBook(app.snapshot, task.bookId) : undefined;
-  const range = task ? dynamicRange(app.snapshot, task) : undefined;
-  const [endPosition, setEndPosition] = useState(0);
+  const endPositionRef = useRef<HTMLInputElement>(null);
+  const [endPosition, setEndPosition] = useState<number | ''>('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const suggestedEnd =
-    session && book && range
-      ? book.unit === 'day'
-        ? Math.min(book.totalUnits, session.startPosition + 1)
-        : range.end
-      : undefined;
+    session && book && book.unit === 'day'
+      ? Math.min(book.totalUnits, session.startPosition + 1)
+      : '';
 
   useEffect(() => {
-    if (open && suggestedEnd !== undefined) setEndPosition(suggestedEnd);
+    if (!open) return;
+    setEndPosition(suggestedEnd);
+    setNote('');
   }, [open, sessionId, suggestedEnd]);
 
   const elapsed = session ? activeDurationSeconds(session) : 0;
   if (!session || !task || !book) return null;
-  const units = Math.max(0, endPosition - session.startPosition);
+  const units = endPosition === '' ? 0 : Math.max(0, endPosition - session.startPosition);
 
   const submit = async () => {
+    if (endPosition === '') return;
     setSaving(true);
     try {
       await app.completeSession(session.id, {
@@ -290,7 +291,12 @@ function FinishSessionModal({
   };
 
   return (
-    <Modal open={open} title="Avslutt leseøkten" onClose={onClose}>
+    <Modal
+      open={open}
+      title="Avslutt leseøkten"
+      onClose={onClose}
+      initialFocusRef={book.unit === 'page' ? endPositionRef : undefined}
+    >
       <div className="modal-form finish-session-form">
         {book.unit === 'day' ? (
           <div className="meditation-complete">
@@ -306,16 +312,28 @@ function FinishSessionModal({
           <label className="field-label">
             Faktisk sluttside
             <input
+              ref={endPositionRef}
               type="number"
               min={session.startPosition}
               max={book.totalUnits}
               value={endPosition}
-              onChange={(event) => setEndPosition(Number(event.target.value))}
+              inputMode="numeric"
+              placeholder="Siste side du leste"
+              onChange={(event) =>
+                setEndPosition(event.target.value === '' ? '' : Number(event.target.value))
+              }
+              required
             />
           </label>
         )}
         <div className="session-summary-line">
-          <span>{book.unit === 'day' ? 'Dagens tekst' : `${units} sider`}</span>
+          <span>
+            {book.unit === 'day'
+              ? 'Dagens tekst'
+              : endPosition === ''
+                ? 'Oppgi sluttside'
+                : `${units} sider`}
+          </span>
           <span>{Math.max(1, Math.round(elapsed / 60))} minutter</span>
         </div>
         <label className="field-label">
@@ -331,7 +349,11 @@ function FinishSessionModal({
           size="large"
           onClick={() => void submit()}
           loading={saving}
-          disabled={endPosition < session.startPosition || endPosition > book.totalUnits}
+          disabled={
+            endPosition === '' ||
+            endPosition < session.startPosition ||
+            endPosition > book.totalUnits
+          }
         >
           Lagre økten
         </Button>

@@ -45,12 +45,18 @@ test.describe('onboarding og leseøkter', () => {
     await page.getByRole('button', { name: /Avslutt økt/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Avslutt leseøkten' });
     await expect(dialog).toBeVisible();
-    await dialog.getByLabel('Faktisk sluttside').fill('18');
+    const endPosition = dialog.getByLabel('Faktisk sluttside');
+    await expect(endPosition).toHaveValue('');
+    await expect(dialog.getByRole('button', { name: 'Lagre økten' })).toBeDisabled();
+    await endPosition.fill('18');
     await dialog.getByLabel('Valgfri énlinjesnotis').fill('Første rolige økt');
     await dialog.getByRole('button', { name: 'Lagre økten' }).click();
 
     await expect(page).toHaveURL(/#\/i-dag$/);
     await expect(page.getByRole('heading', { name: 'Du er ferdig for i dag.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Dagens økt' })).toBeVisible();
+    await expect(page.getByText('Side 1–18')).toBeVisible();
+    await expect(page.getByText('Side 19–36')).toBeHidden();
     await page.goto('/#/boker/transitions');
     await expect(page.getByRole('heading', { name: '18 av 224 sider' })).toBeVisible();
     await expect(page.getByText('Første rolige økt')).toBeVisible();

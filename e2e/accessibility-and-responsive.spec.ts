@@ -88,4 +88,64 @@ test.describe('tilgjengelighet og responsive flater', () => {
 
     await page.screenshot({ path: testInfo.outputPath('text-zoom-200.png'), fullPage: true });
   });
+
+  test('holder hele onboarding innenfor iPhone-flaten', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile-webkit', 'iPhone-reflow kontrolleres i WebKit.');
+    await page.setViewportSize({ width: 402, height: 874 });
+    await page.goto('/#/onboarding');
+
+    const expectSafeOnboardingFrame = async () => {
+      await expect(page.locator('.onboarding-shell')).toBeVisible();
+      const rootMetrics = await page.evaluate(() => {
+        const root = document.documentElement;
+        return {
+          clientWidth: root.clientWidth,
+          scrollWidth: root.scrollWidth,
+        };
+      });
+      const frames = [];
+      for (const selector of [
+        '.onboarding-progress',
+        '.onboarding-stage > *',
+        '.onboarding-actions',
+      ]) {
+        const element = page.locator(selector);
+        await expect(element, selector).toBeVisible();
+        const box = await element.boundingBox();
+        if (!box) throw new Error(`Mangler ramme for onboarding-element: ${selector}`);
+        frames.push({ selector, left: box.x, right: box.x + box.width, top: box.y });
+      }
+
+      expect(rootMetrics.scrollWidth).toBeLessThanOrEqual(rootMetrics.clientWidth + 1);
+      expect(frames[0]?.top).toBeGreaterThanOrEqual(11);
+      for (const frame of frames) {
+        expect(frame.left, frame.selector).toBeGreaterThanOrEqual(15);
+        expect(frame.right, frame.selector).toBeLessThanOrEqual(rootMetrics.clientWidth - 15);
+      }
+    };
+
+    await expect(page.getByRole('heading', { name: 'LESERFLYT' })).toBeVisible();
+    await expectSafeOnboardingFrame();
+
+    await page.getByRole('button', { name: 'Fortsett' }).click();
+    await page.getByLabel('Startdato').fill(norwayToday());
+    await expectSafeOnboardingFrame();
+
+    await page.getByRole('button', { name: 'Fortsett' }).click();
+    await expect(page.getByRole('heading', { name: 'Bekreft startposisjon' })).toBeVisible();
+    await expectSafeOnboardingFrame();
+
+    await page.getByRole('button', { name: 'Fortsett' }).click();
+    await expect(page.getByRole('heading', { name: 'Velg lesetider' })).toBeVisible();
+    await expectSafeOnboardingFrame();
+
+    await page.getByRole('button', { name: 'Start leseplanen' }).click();
+    await page.goto('/#/plan');
+    for (const select of await page
+      .locator('.compact-select select, .week-navigator select')
+      .all()) {
+      const box = await select.boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
+  });
 });

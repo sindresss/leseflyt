@@ -21,6 +21,72 @@ describe('I dag', () => {
     expect(screen.getAllByRole('button', { name: /Start leseøkt/ })).toHaveLength(1);
   });
 
+  it('beholder det faktisk leste intervallet når oppgaven er fullført', () => {
+    const snapshot = makeSnapshot();
+    const task = snapshot.tasks.find((item) => item.scheduledDate === TEST_TODAY);
+    if (!task) throw new Error('Testplanen mangler dagens oppgave');
+    task.status = 'completed';
+    snapshot.sessions.push({
+      id: 'session:completed',
+      taskId: task.id,
+      bookId: task.bookId,
+      mode: 'normal',
+      state: 'completed',
+      activityDate: TEST_TODAY,
+      startedAt: TEST_NOW,
+      endedAt: TEST_NOW,
+      accumulatedPauseSeconds: 0,
+      activeSeconds: 600,
+      startPosition: 0,
+      endPosition: 18,
+      timerHidden: false,
+      createdAt: TEST_NOW,
+      updatedAt: TEST_NOW,
+    });
+    snapshot.bookmarks.push({
+      id: 'bookmark:session:completed',
+      bookId: task.bookId,
+      position: 18,
+      source: 'session',
+      sessionId: 'session:completed',
+      effectiveAt: TEST_NOW,
+      createdAt: TEST_NOW,
+    });
+
+    renderWithApp(<TodayPage />, makeApp(snapshot));
+
+    expect(screen.getByText('Side 1–18')).toBeVisible();
+    expect(screen.queryByText('Side 19–36')).not.toBeInTheDocument();
+  });
+
+  it('viser at en tidsbasert kort økt ikke registrerte sider', () => {
+    const snapshot = makeSnapshot();
+    const task = snapshot.tasks.find((item) => item.scheduledDate === TEST_TODAY);
+    if (!task) throw new Error('Testplanen mangler dagens oppgave');
+    task.status = 'shortCompleted';
+    snapshot.sessions.push({
+      id: 'session:time-only',
+      taskId: task.id,
+      bookId: task.bookId,
+      mode: 'short',
+      state: 'completed',
+      activityDate: TEST_TODAY,
+      startedAt: TEST_NOW,
+      endedAt: TEST_NOW,
+      accumulatedPauseSeconds: 0,
+      activeSeconds: 480,
+      startPosition: 0,
+      endPosition: 0,
+      timerHidden: false,
+      createdAt: TEST_NOW,
+      updatedAt: TEST_NOW,
+    });
+
+    renderWithApp(<TodayPage />, makeApp(snapshot));
+
+    expect(screen.getByText('Ingen sider registrert')).toBeVisible();
+  });
+
   it('skiller morgen- og kveldsoppgaven i fase 3', () => {
     const snapshot = makeSnapshot({ planStartDate: addDays(TEST_TODAY, -49) });
 
