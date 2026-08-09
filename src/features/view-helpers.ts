@@ -1,0 +1,163 @@
+import { format, parseISO } from 'date-fns';
+import { nb } from 'date-fns/locale';
+import {
+  addDays as addLocalDays,
+  currentBookmark as calculateCurrentBookmark,
+  differenceInCalendarDays,
+  dynamicRange as calculateDynamicRange,
+  projectDynamicRanges,
+} from '../domain';
+import type {
+  AppSnapshot,
+  Book,
+  BookId,
+  DynamicRange,
+  ReadingSession,
+  ReadingTask,
+  RhythmStatus,
+} from '../domain/types';
+
+const BOOK_ORDER: BookId[] = [
+  'transitions',
+  'wine-route',
+  'good-enough-job',
+  'rest-of-day',
+  'meditations',
+];
+
+export function orderedBooks(snapshot: AppSnapshot): Book[] {
+  return [...snapshot.books].sort(
+    (left, right) => BOOK_ORDER.indexOf(left.id) - BOOK_ORDER.indexOf(right.id),
+  );
+}
+
+export function flexDateForWeek(
+  snapshot: AppSnapshot,
+  week: number,
+  mode: 'current' | 'original' = 'current',
+): string {
+  const originalFlexDate = addLocalDays(snapshot.plan.originalStartDate, (week - 1) * 7 + 4);
+  if (mode === 'original') return originalFlexDate;
+  const taskById = new Map(snapshot.tasks.map((task) => [task.id, task]));
+  const adjustmentById = new Map(
+    snapshot.planAdjustments.map((adjustment) => [adjustment.id, adjustment]),
+  );
+  let flexDate = originalFlexDate;
+
+  for (const adjustment of [...snapshot.planAdjustments].sort(
+    (left, right) =>
+      left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id),
+  )) {
+    const reversed = adjustment.inverseOf ? adjustmentById.get(adjustment.inverseOf) : undefined;
+    const movesRhythm =
+      adjustment.type === 'reflow' || (adjustment.type === 'undo' && reversed?.type === 'reflow');
+    if (!movesRhythm) continue;
+
+    const nearestChangeBeforeFlex = adjustment.taskChanges
+      .filter((change) => taskById.get(change.taskId)?.week === week && change.fromDate <= flexDate)
+      .sort((left, right) => right.fromDate.localeCompare(left.fromDate))[0];
+    if (!nearestChangeBeforeFlex) continue;
+    flexDate = addLocalDays(
+      flexDate,
+      differenceInCalendarDays(nearestChangeBeforeFlex.toDate, nearestChangeBeforeFlex.fromDate),
+    );
+  }
+
+  return flexDate;
+}
+
+export function formatDate(date: string, pattern = 'EEEE d. MMMM'): string {
+  const value = format(parseISO(date), pattern, { locale: nb });
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+export function formatShortDate(date: string): string {
+  return format(parseISO(date), 'd. MMM', { locale: nb });
+}
+
+export function formatMinutes(seconds?: number): string {
+  if (!seconds) return '0 min';
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  return `${minutes} min`;
+}
+
+export function currentBookmark(snapshot: AppSnapshot, bookId: BookId): number {
+  const book = snapshot.books.find((item) => item.id === bookId);
+  if (!book) return 0;
+  return calculateCurrentBookmark(book, snapshot.bookmarks);
+}
+
+export function dynamicRange(snapshot: AppSnapshot, task: ReadingTask): DynamicRange {
+  const book = snapshot.books.find((item) => item.id === task.bookId);
+  if (!book) return { start: 0, end: 0, targetUnits: 0, finished: true };
+  return calculateDynamicRange(task, book, currentBookmark(snapshot, task.bookId));
+}
+
+export function projectedTaskRanges(snapshot: AppSnapshot): Map<string, DynamicRange> {
+  const ranges = new Map<string, DynamicRange>();
+  for (const book of snapshot.books) {
+    const incompleteTasks = snapshot.tasks.filter(
+      (task) =>
+        task.bookId === book.id &&
+        task.status !== 'completed' &&
+        task.status !== 'shortCompleted' &&
+        task.status !== 'unneeded',
+    );
+    for (const projected of projectDynamicRanges(
+      incompleteTasks,
+      book,
+      currentBookmark(snapshot, book.id),
+    )) {
+      ranges.set(projected.taskId, projected.range);
+    }
+  }
+  return ranges;
+}
+
+export function getBook(snapshot: AppSnapshot, bookId: BookId): Book {
+  const book = snapshot.books.find((item) => item.id === bookId);
+  if (!book) throw new Error(`Ukjent bok: ${bookId}`);
+  return book;
+}
+
+export function taskLabel(snapshot: AppSnapshot, task: ReadingTask): string {
+  const book = getBook(snapshot, task.bookId);
+  const range = dynamicRange(snapshot, task);
+  if (range.finished) return 'Boken er ferdig';
+  return book.unit === 'day' ? `Dag ${range.start}` : `Side ${range.start}–${range.end}`;
+}
+
+export const statusLabels: Record<RhythmStatus, string> = {
+  notStarted: 'Ikke startet',
+  inProgress: 'Pågår',
+  completed: 'Gjennomført',
+  shortCompleted: 'Kort økt gjennomført',
+  partial: 'Delvis',
+  skipped: 'Hoppet over',
+  moved: 'Flyttet',
+  free: 'Fri / fleks',
+  unneeded: 'Ikke nødvendig',
+};
+
+export function activeDurationSeconds(session: ReadingSession, now = Date.now()): number {
+  if (session.state === 'completed') return session.activeSeconds ?? 0;
+  const end = session.state === 'paused' && session.pausedAt ? Date.parse(session.pausedAt) : now;
+  return Math.max(
+    0,
+    Math.floor((end - Date.parse(session.startedAt)) / 1000) - session.accumulatedPauseSeconds,
+  );
+}
+
+export function sessionsForBook(snapshot: AppSnapshot, bookId: BookId): ReadingSession[] {
+  return snapshot.sessions
+    .filter((session) => session.bookId === bookId && session.state === 'completed')
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+export function taskStatusTone(status: RhythmStatus): 'neutral' | 'active' | 'success' | 'quiet' {
+  if (status === 'completed' || status === 'shortCompleted') return 'success';
+  if (status === 'inProgress') return 'active';
+  if (status === 'skipped' || status === 'moved' || status === 'free' || status === 'unneeded')
+    return 'quiet';
+  return 'neutral';
+}

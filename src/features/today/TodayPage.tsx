@@ -1,0 +1,551 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  CalendarClock,
+  Check,
+  Clock3,
+  Feather,
+  MoreHorizontal,
+  MoveRight,
+  PenLine,
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { useApp } from '../../app/AppContext';
+import { differenceInCalendarDays } from '../../domain';
+import type { ReadingTask, ReflectionPrompt } from '../../domain/types';
+import { Button, Divider, EmptyState, Modal, PageHeader, StatusLabel } from '../../shared/ui';
+import {
+  currentBookmark,
+  dynamicRange,
+  flexDateForWeek,
+  formatDate,
+  getBook,
+  statusLabels,
+  taskStatusTone,
+} from '../view-helpers';
+
+const rhythmDone = new Set(['completed', 'shortCompleted', 'skipped']);
+
+export function TodayPage() {
+  const app = useApp();
+  const { snapshot, today } = app;
+  const navigate = useNavigate();
+  const [manualTask, setManualTask] = useState<ReadingTask | null>(null);
+  const [moveTask, setMoveTask] = useState<ReadingTask | null>(null);
+  const [busy, setBusy] = useState('');
+
+  const tasks = useMemo(
+    () =>
+      snapshot.tasks
+        .filter((task) => task.scheduledDate === today)
+        .sort((a, b) =>
+          a.timeSlot === b.timeSlot
+            ? a.bookId.localeCompare(b.bookId)
+            : a.timeSlot === 'morning'
+              ? -1
+              : 1,
+        ),
+    [snapshot.tasks, today],
+  );
+  const activeSession = snapshot.sessions.find(
+    (session) => session.state === 'active' || session.state === 'paused',
+  );
+  const dayOffset = differenceInCalendarDays(today, snapshot.plan.currentStartDate);
+  const flexWeek = Array.from({ length: 7 }, (_, index) => index + 1).find(
+    (week) => flexDateForWeek(snapshot, week) === today,
+  );
+  const isFlexDay = flexWeek !== undefined;
+  const flexFreeChosen = snapshot.taskEvents.some(
+    (event) => event.type === 'flexFree' && event.date === today,
+  );
+  const planWeek =
+    tasks[0]?.week ?? flexWeek ?? (dayOffset >= 0 ? Math.floor(dayOffset / 7) + 1 : undefined);
+  const flexCandidate = useMemo(() => {
+    if (!isFlexDay || !planWeek || flexFreeChosen) return undefined;
+    return snapshot.tasks
+      .filter(
+        (task) =>
+          task.week === planWeek &&
+          task.scheduledDate < today &&
+          ['notStarted', 'partial', 'skipped'].includes(task.status),
+      )
+      .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate))[0];
+  }, [flexFreeChosen, isFlexDay, planWeek, snapshot.tasks, today]);
+  const prompts = snapshot.reflectionPrompts.filter((prompt) => {
+    if (prompt.kind !== 'reflection' || prompt.scheduledDate !== today) return false;
+    return !snapshot.reflectionEntries.find((entry) => entry.promptId === prompt.id)
+      ?.hiddenFromToday;
+  });
+  const observations = snapshot.reflectionPrompts.filter(
+    (prompt) => prompt.kind === 'observation' && prompt.scheduledDate === today,
+  );
+  const greeting = getGreeting(snapshot.settings.name);
+  const allDone =
+    tasks.length > 0 &&
+    tasks.every((task) => rhythmDone.has(task.status) || dynamicRange(snapshot, task).finished);
+  const phase =
+    tasks[0]?.phase ?? (dayOffset >= 0 ? (dayOffset < 21 ? 1 : dayOffset < 49 ? 2 : 3) : undefined);
+
+  const run = async (key: string, action: () => Promise<void>) => {
+    setBusy(key);
+    try {
+      await action();
+    } finally {
+      setBusy('');
+    }
+  };
+
+  return (
+    <div className="page-stack today-page">
+      <PageHeader
+        eyebrow={formatDate(today)}
+        title={`${greeting}, ${snapshot.settings.name}`}
+        description={
+          phase && planWeek
+            ? `Uke ${planWeek} · Fase ${phase}`
+            : dayOffset < 0
+              ? 'Planen har ikke startet ennå'
+              : 'Les videre i ditt eget tempo'
+        }
+      />
+
+      {activeSession && (
+        <section className="active-session-banner" aria-label="Pågående leseøkt">
+          <div>
+            <span className="eyebrow">
+              Økten er {activeSession.state === 'paused' ? 'satt på pause' : 'i gang'}
+            </span>
+            <strong>{getBook(snapshot, activeSession.bookId).shortTitle}</strong>
+          </div>
+          <Button onClick={() => navigate(`/okt/${activeSession.taskId}`)}>
+            Fortsett økten <ArrowRight size={18} aria-hidden="true" />
+          </Button>
+        </section>
+      )}
+
+      {!activeSession && allDone && (
+        <section className="completion-message">
+          <span className="completion-mark" aria-hidden="true">
+            <Check />
+          </span>
+          <div>
+            <p className="eyebrow">Dagens lesing</p>
+            <h2>Du er ferdig for i dag.</h2>
+            <p>La det være nok. Den levende tråden er der.</p>
+          </div>
+        </section>
+      )}
+
+      {tasks.length > 0 ? (
+        <section aria-labelledby="today-reading-title" className="today-tasks">
+          <div className="section-heading-row">
+            <div>
+              <p className="eyebrow">{tasks.length === 2 ? 'Dagens to økter' : 'Dagens lesing'}</p>
+              <h2 id="today-reading-title">Fortsett der du faktisk er</h2>
+            </div>
+            <BookOpen aria-hidden="true" />
+          </div>
+          <div className="task-card-group">
+            {tasks.map((task) => (
+              <TodayTaskCard
+                key={task.id}
+                task={task}
+                onStart={() => navigate(`/okt/${task.id}`)}
+                onShort={() => navigate(`/okt/${task.id}?mode=short`)}
+                onManual={() => setManualTask(task)}
+                onMove={() => setMoveTask(task)}
+                onSkip={() => void run(`skip-${task.id}`, () => app.skipTask(task.id))}
+                busy={busy === `skip-${task.id}`}
+              />
+            ))}
+          </div>
+        </section>
+      ) : isFlexDay ? (
+        <FlexDay
+          candidate={flexCandidate}
+          onStart={(task) => navigate(`/okt/${task.id}`)}
+          onFree={() => void run('flex-free', () => app.chooseFlexFree(today))}
+          busy={busy === 'flex-free'}
+        />
+      ) : (
+        <EmptyState
+          icon={<Feather aria-hidden="true" />}
+          title={dayOffset < 0 ? 'Planen begynner snart' : 'Ingen økt planlagt i dag'}
+          description={
+            dayOffset < 0
+              ? `Første lille økt er ${formatDate(snapshot.plan.currentStartDate, 'EEEE d. MMMM')}.`
+              : dayOffset > 76
+                ? 'Planperioden er ferdig. Bøkene og refleksjonene dine er fortsatt her.'
+                : 'En fri dag er også en del av rytmen.'
+          }
+        />
+      )}
+
+      {prompts.length > 0 && (
+        <section className="reflection-section" aria-labelledby="today-reflection-title">
+          <div className="section-heading-row">
+            <div>
+              <p className="eyebrow">Etter økten</p>
+              <h2 id="today-reflection-title">Dagens refleksjon</h2>
+            </div>
+            <PenLine aria-hidden="true" />
+          </div>
+          <p className="privacy-inline">Privat på denne enheten</p>
+          <div className="reflection-fields">
+            {prompts.map((prompt) => (
+              <ReflectionEditor key={prompt.id} prompt={prompt} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {observations.map((observation) => (
+        <aside className="reading-observation" key={observation.id}>
+          <Feather aria-hidden="true" />
+          <div>
+            <strong>En liten observasjon</strong>
+            <p>{observation.text}</p>
+          </div>
+        </aside>
+      ))}
+
+      <p className="calm-note">I dag er det nok å gjøre dagens lille økt.</p>
+
+      <ManualSessionModal task={manualTask} onClose={() => setManualTask(null)} />
+      <MoveTaskModal task={moveTask} onClose={() => setMoveTask(null)} />
+    </div>
+  );
+}
+
+function TodayTaskCard({
+  task,
+  onStart,
+  onShort,
+  onManual,
+  onMove,
+  onSkip,
+  busy,
+}: {
+  task: ReadingTask;
+  onStart: () => void;
+  onShort: () => void;
+  onManual: () => void;
+  onMove: () => void;
+  onSkip: () => void;
+  busy: boolean;
+}) {
+  const { snapshot } = useApp();
+  const book = getBook(snapshot, task.bookId);
+  const range = dynamicRange(snapshot, task);
+  const position = currentBookmark(snapshot, task.bookId);
+  const done = rhythmDone.has(task.status) || range.finished;
+
+  return (
+    <article className={`today-task today-task--${task.timeSlot}`}>
+      <div className="today-task__topline">
+        <span>{task.timeSlot === 'morning' ? 'Morgen' : 'Kveld'}</span>
+        <StatusLabel tone={taskStatusTone(task.status)}>{statusLabels[task.status]}</StatusLabel>
+      </div>
+      <div className="today-task__body">
+        <h3>{book.shortTitle}</h3>
+        <p className="today-task__range">
+          {range.finished
+            ? 'Boken er ferdig'
+            : book.unit === 'day'
+              ? `Dagens tekst · dag ${range.start}`
+              : `Side ${range.start}–${range.end}`}
+        </p>
+        <div className="today-task__meta">
+          <span>
+            <BookOpen size={17} aria-hidden="true" /> Bokmerke {position} av {book.totalUnits}
+          </span>
+          {snapshot.settings.showTimeEstimates && (
+            <span>
+              <Clock3 size={17} aria-hidden="true" /> Omtrent{' '}
+              {snapshot.settings.preferredDurationMinutes} min
+            </span>
+          )}
+        </div>
+      </div>
+      {!done && (
+        <div className="today-task__actions">
+          <Button size="large" onClick={onStart}>
+            Start leseøkt <ArrowRight size={18} aria-hidden="true" />
+          </Button>
+          <details className="more-actions">
+            <summary>
+              <MoreHorizontal aria-hidden="true" /> Flere valg
+            </summary>
+            <div className="more-actions__menu">
+              <button type="button" onClick={onManual}>
+                <PenLine aria-hidden="true" /> Registrer uten timer
+              </button>
+              <button type="button" onClick={onShort}>
+                <Clock3 aria-hidden="true" /> Kort økt · 8 minutter
+              </button>
+              <button type="button" onClick={onMove}>
+                <MoveRight aria-hidden="true" /> Flytt økten
+              </button>
+              <button type="button" onClick={onSkip} disabled={busy}>
+                <CalendarClock aria-hidden="true" /> Hopp over i dag
+              </button>
+            </div>
+          </details>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function FlexDay({
+  candidate,
+  onStart,
+  onFree,
+  busy,
+}: {
+  candidate?: ReadingTask;
+  onStart: (task: ReadingTask) => void;
+  onFree: () => void;
+  busy: boolean;
+}) {
+  const { snapshot } = useApp();
+  if (!candidate) {
+    return (
+      <EmptyState
+        icon={<Feather aria-hidden="true" />}
+        title="Fleksdag – fri med god samvittighet"
+        description="Ingen økt fra denne uken trenger oppmerksomhet."
+      />
+    );
+  }
+  const book = getBook(snapshot, candidate.bookId);
+  return (
+    <section className="flex-day">
+      <p className="eyebrow">Fleksdag</p>
+      <h2>Én økt kan få plass i dag</h2>
+      <p>
+        {book.shortTitle} ble ikke helt tatt tidligere i uken. Du kan ta en rolig økt nå – eller
+        velge fri.
+      </p>
+      <div className="button-row">
+        <Button onClick={() => onStart(candidate)}>Ta økten</Button>
+        <Button variant="ghost" onClick={onFree} loading={busy}>
+          Velg fri
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function ReflectionEditor({ prompt }: { prompt: ReflectionPrompt }) {
+  const { snapshot, saveReflection } = useApp();
+  const existing = snapshot.reflectionEntries.find((entry) => entry.promptId === prompt.id);
+  const [value, setValue] = useState(existing?.value ?? '');
+  const [saved, setSaved] = useState(Boolean(existing));
+
+  useEffect(() => {
+    setValue(existing?.value ?? '');
+  }, [existing?.value]);
+
+  useEffect(() => {
+    if (value === (existing?.value ?? '')) return;
+    setSaved(false);
+    const timer = window.setTimeout(() => {
+      void saveReflection(prompt.id, value).then(() => setSaved(true));
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [existing?.value, prompt.id, saveReflection, value]);
+
+  useEffect(() => {
+    const flush = () => {
+      if (value !== (existing?.value ?? '')) void saveReflection(prompt.id, value);
+    };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, [existing?.value, prompt.id, saveReflection, value]);
+
+  return (
+    <label className="reflection-editor">
+      <span>{prompt.label ?? prompt.text}</span>
+      <textarea
+        rows={3}
+        value={value}
+        placeholder={prompt.label ? prompt.text : 'Skriv noen få ord …'}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={() => {
+          if (value !== (existing?.value ?? ''))
+            void saveReflection(prompt.id, value).then(() => setSaved(true));
+        }}
+      />
+      <small role="status">
+        {saved ? 'Lagret på denne enheten' : value ? 'Lagrer …' : 'Valgfritt'}
+      </small>
+    </label>
+  );
+}
+
+function ManualSessionModal({ task, onClose }: { task: ReadingTask | null; onClose: () => void }) {
+  const { snapshot, recordManualSession } = useApp();
+  const range = task ? dynamicRange(snapshot, task) : null;
+  const bookmark = task ? currentBookmark(snapshot, task.bookId) : 0;
+  const [startPosition, setStartPosition] = useState(0);
+  const [endPosition, setEndPosition] = useState(0);
+  const [minutes, setMinutes] = useState(8);
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const rangeEnd = range?.end;
+
+  useEffect(() => {
+    if (task) setStartPosition(bookmark);
+    if (rangeEnd !== undefined) setEndPosition(rangeEnd);
+  }, [bookmark, rangeEnd, task]);
+
+  if (!task || !range) return null;
+  const book = getBook(snapshot, task.bookId);
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      await recordManualSession(task.id, {
+        startPosition,
+        endPosition,
+        minutes,
+        note: note.trim() || undefined,
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal open title="Registrer leseøkt" onClose={onClose}>
+      <div className="modal-form">
+        <p>
+          {book.shortTitle} · bokmerke {bookmark} av {book.totalUnits}
+        </p>
+        <label className="field-label">
+          {book.unit === 'day' ? 'Startdag' : 'Faktisk startside'}
+          <input
+            type="number"
+            min="0"
+            max={bookmark}
+            value={startPosition}
+            onChange={(event) => setStartPosition(Number(event.target.value))}
+          />
+        </label>
+        <label className="field-label">
+          {book.unit === 'day' ? 'Sluttdag' : 'Faktisk sluttside'}
+          <input
+            type="number"
+            min={Math.max(startPosition, bookmark)}
+            max={book.totalUnits}
+            value={endPosition}
+            onChange={(event) => setEndPosition(Number(event.target.value))}
+          />
+        </label>
+        <label className="field-label">
+          Faktisk tid i minutter
+          <input
+            type="number"
+            min="1"
+            max="600"
+            value={minutes}
+            onChange={(event) => setMinutes(Number(event.target.value))}
+          />
+        </label>
+        <label className="field-label">
+          Valgfri énlinjesnotis
+          <input maxLength={240} value={note} onChange={(event) => setNote(event.target.value)} />
+        </label>
+        <p className="calculation-note">
+          {book.unit === 'day'
+            ? 'Dagens tekst markeres ferdig.'
+            : `${Math.max(0, endPosition - startPosition)} sider lest.`}
+        </p>
+        <Divider />
+        <div className="button-row button-row--end">
+          <Button variant="ghost" onClick={onClose}>
+            Avbryt
+          </Button>
+          <Button
+            onClick={() => void submit()}
+            loading={saving}
+            disabled={
+              startPosition < 0 ||
+              startPosition > bookmark ||
+              endPosition < Math.max(startPosition, bookmark) ||
+              endPosition > book.totalUnits
+            }
+          >
+            Lagre økten
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function MoveTaskModal({ task, onClose }: { task: ReadingTask | null; onClose: () => void }) {
+  const { moveTask, previewTaskMove } = useApp();
+  const [date, setDate] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => setDate(task?.scheduledDate ?? ''), [task?.scheduledDate]);
+  if (!task) return null;
+  const preview = date ? previewTaskMove(task.id, date) : null;
+  const collisionCount = preview?.collisionTaskIds?.length ?? 0;
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      await moveTask(task.id, date);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal open title="Flytt økten" onClose={onClose}>
+      <div className="modal-form">
+        <p>Historikken beholdes. Bare denne fremtidige økten får ny dato.</p>
+        <label className="field-label">
+          Ny dato
+          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+        </label>
+        <div className="date-preview">
+          <span>{formatDate(task.scheduledDate, 'd. MMMM')}</span>
+          <MoveRight aria-hidden="true" />
+          <strong>{date ? formatDate(date, 'd. MMMM') : 'Velg dato'}</strong>
+        </div>
+        {collisionCount > 0 && (
+          <p className="field-hint" role="status">
+            Den valgte tidsluken har allerede {collisionCount}{' '}
+            {collisionCount === 1 ? 'annen oppgave' : 'andre oppgaver'}. De vises sammen i planen.
+          </p>
+        )}
+        <div className="button-row button-row--end">
+          <Button variant="ghost" onClick={onClose}>
+            Avbryt
+          </Button>
+          <Button
+            onClick={() => void submit()}
+            loading={saving}
+            disabled={!preview || preview.taskChanges.length === 0}
+          >
+            Flytt økten
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function getGreeting(name: string): string {
+  void name;
+  const hour = new Date().getHours();
+  if (hour < 11) return 'God morgen';
+  if (hour < 17) return 'God ettermiddag';
+  return 'God kveld';
+}

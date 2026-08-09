@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { addDays, createDefaultSettings, createSeedBooks, generatePlan } from '../domain';
+import type { AppSnapshot, PlanAdjustment } from '../domain/types';
+import { flexDateForWeek, projectedTaskRanges } from './view-helpers';
+
+const NOW = '2026-01-01T10:00:00.000Z';
+
+function snapshotWith(adjustments: PlanAdjustment[]): AppSnapshot {
+  const generated = generatePlan('2026-01-05', NOW);
+  return {
+    settings: createDefaultSettings('2026-01-05', NOW),
+    books: createSeedBooks(NOW),
+    plan: generated.plan,
+    tasks: generated.tasks,
+    sessions: [],
+    bookmarks: [],
+    taskEvents: [],
+    reflectionPrompts: generated.reflectionPrompts,
+    reflectionEntries: [],
+    planAdjustments: adjustments,
+  };
+}
+
+describe('fleksdato i gjeldende plan', () => {
+  it('flyttes ikke av en enkeltflyttet oppgave', () => {
+    const snapshot = snapshotWith([]);
+    const task = snapshot.tasks.find((candidate) => candidate.week === 1)!;
+    snapshot.planAdjustments = [
+      {
+        id: 'single-move',
+        type: 'single',
+        createdAt: NOW,
+        anchorDate: task.originalDate,
+        newStartDate: addDays(task.originalDate, 2),
+        taskChanges: [
+          {
+            taskId: task.id,
+            fromDate: task.originalDate,
+            toDate: addDays(task.originalDate, 2),
+          },
+        ],
+        promptChanges: [],
+      },
+    ];
+
+    expect(flexDateForWeek(snapshot, 1)).toBe('2026-01-09');
+  });
+
+  it('følger en bulkjustering og dens inverse angre-diff', () => {
+    const snapshot = snapshotWith([]);
+    const task = snapshot.tasks.find((candidate) => candidate.week === 1)!;
+    const shiftedDate = addDays(task.originalDate, 2);
+    const reflow: PlanAdjustment = {
+      id: 'reflow',
+      type: 'reflow',
+      createdAt: NOW,
+      anchorDate: task.originalDate,
+      newStartDate: shiftedDate,
+      taskChanges: [{ taskId: task.id, fromDate: task.originalDate, toDate: shiftedDate }],
+      promptChanges: [],
+    };
+    snapshot.planAdjustments = [reflow];
+    expect(flexDateForWeek(snapshot, 1)).toBe('2026-01-11');
+
+    snapshot.planAdjustments.push({
+      id: 'undo',
+      type: 'undo',
+      inverseOf: reflow.id,
+      createdAt: '2026-01-01T10:01:00.000Z',
+      anchorDate: shiftedDate,
+      newStartDate: task.originalDate,
+      taskChanges: [{ taskId: task.id, fromDate: shiftedDate, toDate: task.originalDate }],
+      promptChanges: [],
+    });
+    expect(flexDateForWeek(snapshot, 1)).toBe('2026-01-09');
+  });
+});
+
+describe('projiserte oppgaveintervaller', () => {
+  it('starter etter faktisk bokmerke og overlapper ikke fremtidige oppgaver', () => {
+    const snapshot = snapshotWith([]);
+    const book = snapshot.books.find((candidate) => candidate.id === 'transitions')!;
+    book.initialPosition = 10;
+    const tasks = snapshot.tasks
+      .filter((task) => task.bookId === book.id)
+      .sort((left, right) => left.scheduledDate.localeCompare(right.scheduledDate));
+    const ranges = projectedTaskRanges(snapshot);
+    const first = ranges.get(tasks[0]!.id)!;
+    const second = ranges.get(tasks[1]!.id)!;
+
+    expect(first.start).toBe(11);
+    expect(second.start).toBe(first.end + 1);
+  });
+});

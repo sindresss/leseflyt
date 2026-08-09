@@ -1,0 +1,428 @@
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Clock3, Edit3, PenLine, Trash2 } from 'lucide-react';
+import { Link, Navigate, useParams } from 'react-router-dom';
+import { useApp } from '../../app/AppContext';
+import type { ReadingSession } from '../../domain/types';
+import { BookSpine, Button, Divider, Modal, ProgressBar, StatusLabel } from '../../shared/ui';
+import {
+  currentBookmark,
+  formatDate,
+  formatMinutes,
+  formatShortDate,
+  projectedTaskRanges,
+  sessionsForBook,
+  statusLabels,
+  taskStatusTone,
+} from '../view-helpers';
+
+export function BookDetailPage() {
+  const { bookId } = useParams();
+  const app = useApp();
+  const { snapshot, today } = app;
+  const book = snapshot.books.find((item) => item.id === bookId);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editingSession, setEditingSession] = useState<ReadingSession | null>(null);
+  const [notes, setNotes] = useState(book?.personalNotes ?? '');
+
+  useEffect(() => setNotes(book?.personalNotes ?? ''), [book?.personalNotes]);
+  useEffect(() => {
+    if (!book || notes === book.personalNotes) return;
+    const timer = window.setTimeout(
+      () => void app.updateBook(book.id, { personalNotes: notes }),
+      600,
+    );
+    return () => window.clearTimeout(timer);
+  }, [app, book, notes]);
+
+  if (!book) return <Navigate to="/boker" replace />;
+  const position = currentBookmark(snapshot, book.id);
+  const percent = Math.min(100, Math.round((position / book.totalUnits) * 100));
+  const sessions = sessionsForBook(snapshot, book.id);
+  const seconds = sessions.reduce((sum, session) => sum + (session.activeSeconds ?? 0), 0);
+  const units = sessions.reduce(
+    (sum, session) =>
+      sum + Math.max(0, (session.endPosition ?? session.startPosition) - session.startPosition),
+    0,
+  );
+  const remaining = snapshot.tasks
+    .filter(
+      (task) =>
+        task.bookId === book.id &&
+        !['completed', 'shortCompleted'].includes(task.status) &&
+        task.scheduledDate >= today,
+    )
+    .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
+  const projections = projectedTaskRanges(snapshot);
+  const prompts = snapshot.reflectionPrompts.filter(
+    (prompt) => prompt.bookIds.includes(book.id) && prompt.kind === 'reflection',
+  );
+
+  return (
+    <div className="page-stack book-detail-page">
+      <Link to="/boker" className="back-link">
+        <ArrowLeft aria-hidden="true" /> Alle bøker
+      </Link>
+      <header className="book-detail-hero">
+        <BookSpine visualKey={book.visualKey} title={book.shortTitle} large />
+        <div>
+          <p className="eyebrow">{book.role}</p>
+          <h1 tabIndex={-1}>{book.title}</h1>
+          <p>{book.authors.join(' og ')}</p>
+          <Button variant="secondary" size="small" onClick={() => setEditOpen(true)}>
+            <Edit3 aria-hidden="true" /> Rediger bok og bokmerke
+          </Button>
+        </div>
+      </header>
+
+      <section className="book-progress-section" aria-labelledby="book-progress-title">
+        <div className="section-heading-row">
+          <div>
+            <p className="eyebrow">Faktisk bokmerke</p>
+            <h2 id="book-progress-title">
+              {position} av {book.totalUnits} {book.unit === 'day' ? 'dagstekster' : 'sider'}
+            </h2>
+          </div>
+          <strong className="large-percent">{percent} %</strong>
+        </div>
+        <ProgressBar value={percent} label="Bokprogresjon" hideValue />
+        <dl className="book-metrics">
+          <div>
+            <dt>{book.unit === 'day' ? 'Tekster lest' : 'Sider lest i appen'}</dt>
+            <dd>{units}</dd>
+          </div>
+          <div>
+            <dt>Antall økter</dt>
+            <dd>{sessions.length}</dd>
+          </div>
+          <div>
+            <dt>Faktisk lesetid</dt>
+            <dd>{formatMinutes(seconds)}</dd>
+          </div>
+          <div>
+            <dt>Neste planlagte økt</dt>
+            <dd>
+              {remaining[0]
+                ? formatDate(remaining[0].scheduledDate, 'd. MMMM')
+                : position >= book.totalUnits
+                  ? 'Boken er ferdig'
+                  : 'Ingen økt planlagt'}
+            </dd>
+          </div>
+          <div>
+            <dt>Forventet fullføring</dt>
+            <dd>
+              {remaining.at(-1)
+                ? formatDate(remaining.at(-1)!.scheduledDate, 'd. MMMM yyyy')
+                : position >= book.totalUnits
+                  ? 'Fullført'
+                  : 'Beregnes etter noen økter'}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className="book-section" aria-labelledby="book-notes-title">
+        <div className="section-heading-row">
+          <div>
+            <p className="eyebrow">Dine ord</p>
+            <h2 id="book-notes-title">Notater</h2>
+          </div>
+          <PenLine aria-hidden="true" />
+        </div>
+        <label className="reflection-editor">
+          <span className="sr-only">Notater om {book.shortTitle}</span>
+          <textarea
+            rows={4}
+            value={notes}
+            placeholder="Skriv noe du vil huske fra boken …"
+            onChange={(event) => setNotes(event.target.value)}
+          />
+          <small role="status">
+            {notes === book.personalNotes ? 'Lagret på denne enheten' : 'Lagrer …'}
+          </small>
+        </label>
+      </section>
+
+      <section className="book-section" aria-labelledby="session-history-title">
+        <div className="section-heading-row">
+          <div>
+            <p className="eyebrow">Faktisk lesing</p>
+            <h2 id="session-history-title">Økthistorikk</h2>
+          </div>
+          <Clock3 aria-hidden="true" />
+        </div>
+        {sessions.length ? (
+          <div className="session-list">
+            {sessions.map((session) => (
+              <button type="button" key={session.id} onClick={() => setEditingSession(session)}>
+                <span>
+                  <strong>{formatDate(session.activityDate, 'd. MMMM yyyy')}</strong>
+                  <small>{session.note || 'Ingen notis'}</small>
+                </span>
+                <span>
+                  <strong>
+                    {Math.max(
+                      0,
+                      (session.endPosition ?? session.startPosition) - session.startPosition,
+                    )}{' '}
+                    {book.unit === 'day' ? 'tekst' : 'sider'}
+                  </strong>
+                  <small>{formatMinutes(session.activeSeconds)}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="empty-copy">Ingen økter registrert ennå.</p>
+        )}
+      </section>
+
+      <section className="book-section" aria-labelledby="book-reflections-title">
+        <div className="section-heading-row">
+          <div>
+            <p className="eyebrow">Planens spørsmål</p>
+            <h2 id="book-reflections-title">Refleksjoner</h2>
+          </div>
+          <PenLine aria-hidden="true" />
+        </div>
+        <div className="compact-list">
+          {prompts.map((prompt) => {
+            const entry = snapshot.reflectionEntries.find((item) => item.promptId === prompt.id);
+            return (
+              <Link to="/refleksjoner" key={prompt.id}>
+                <span>
+                  <strong>{formatShortDate(prompt.scheduledDate)}</strong>
+                  <small>{prompt.label ?? prompt.text}</small>
+                </span>
+                <span>{entry?.value ? 'Skrevet' : 'Ikke tatt ennå'}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="book-section" aria-labelledby="remaining-plan-title">
+        <div className="section-heading-row">
+          <div>
+            <p className="eyebrow">Veien videre</p>
+            <h2 id="remaining-plan-title">Gjenværende plan</h2>
+          </div>
+        </div>
+        {remaining.length ? (
+          <div className="compact-list">
+            {remaining.map((task) => (
+              <div key={task.id}>
+                <span>
+                  <strong>{formatShortDate(task.scheduledDate)}</strong>
+                  <small>
+                    {(() => {
+                      const projected = projections.get(task.id);
+                      const range = projected
+                        ? book.unit === 'day'
+                          ? `Dag ${projected.start}`
+                          : `Side ${projected.start}–${projected.end}`
+                        : book.unit === 'day'
+                          ? `Dag ${task.plannedStart}`
+                          : `Mål: ${task.targetUnits} sider`;
+                      return task.kind === 'continuation' ? `Fortsettelse · ${range}` : range;
+                    })()}
+                  </small>
+                </span>
+                <StatusLabel tone={taskStatusTone(task.status)}>
+                  {statusLabels[task.status]}
+                </StatusLabel>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="empty-copy">Ingen gjenværende økter.</p>
+        )}
+      </section>
+
+      <EditBookModal open={editOpen} onClose={() => setEditOpen(false)} />
+      <EditSessionModal session={editingSession} onClose={() => setEditingSession(null)} />
+    </div>
+  );
+}
+
+function EditBookModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { bookId } = useParams();
+  const app = useApp();
+  const book = app.snapshot.books.find((item) => item.id === bookId);
+  const current = book ? currentBookmark(app.snapshot, book.id) : 0;
+  const [shortTitle, setShortTitle] = useState(book?.shortTitle ?? '');
+  const [total, setTotal] = useState(book?.totalUnits ?? 0);
+  const [bookmark, setBookmark] = useState(current);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (book) {
+      setShortTitle(book.shortTitle);
+      setTotal(book.totalUnits);
+      setBookmark(current);
+    }
+  }, [book, current]);
+  if (!book) return null;
+
+  const submit = async () => {
+    if (total < bookmark) return;
+    setSaving(true);
+    try {
+      await app.updateBook(book.id, { shortTitle: shortTitle.trim(), totalUnits: total });
+      if (bookmark !== current) await app.correctBookmark(book.id, bookmark);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal open={open} title={`Rediger ${book.shortTitle}`} onClose={onClose}>
+      <div className="modal-form">
+        <label className="field-label">
+          Kortnavn
+          <input value={shortTitle} onChange={(event) => setShortTitle(event.target.value)} />
+        </label>
+        <label className="field-label">
+          Totalt {book.unit === 'day' ? 'antall dager' : 'sidetall'}
+          <input
+            type="number"
+            min="1"
+            value={total}
+            onChange={(event) => setTotal(Number(event.target.value))}
+          />
+        </label>
+        <label className="field-label">
+          Nåværende {book.unit === 'day' ? 'dag' : 'side'}
+          <input
+            type="number"
+            min="0"
+            max={total}
+            value={bookmark}
+            onChange={(event) => setBookmark(Number(event.target.value))}
+          />
+        </label>
+        {total < bookmark && (
+          <p className="form-error" role="alert">
+            Totalen kan ikke være lavere enn bokmerket.
+          </p>
+        )}
+        <p className="field-hint">
+          En bokmerkekorreksjon endrer veien videre, men omskriver ikke økthistorikken.
+        </p>
+        <Divider />
+        <div className="button-row button-row--end">
+          <Button variant="ghost" onClick={onClose}>
+            Avbryt
+          </Button>
+          <Button
+            onClick={() => void submit()}
+            loading={saving}
+            disabled={!shortTitle.trim() || total < bookmark}
+          >
+            Lagre
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function EditSessionModal({
+  session,
+  onClose,
+}: {
+  session: ReadingSession | null;
+  onClose: () => void;
+}) {
+  const app = useApp();
+  const book = session ? app.snapshot.books.find((item) => item.id === session.bookId) : undefined;
+  const [end, setEnd] = useState(session?.endPosition ?? 0);
+  const [minutes, setMinutes] = useState(
+    Math.max(1, Math.round((session?.activeSeconds ?? 60) / 60)),
+  );
+  const [note, setNote] = useState(session?.note ?? '');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (session) {
+      setEnd(session.endPosition ?? session.startPosition);
+      setMinutes(Math.max(1, Math.round((session.activeSeconds ?? 60) / 60)));
+      setNote(session.note ?? '');
+      setConfirmDelete(false);
+    }
+  }, [session]);
+  if (!session || !book) return null;
+  const save = async () => {
+    setSaving(true);
+    try {
+      await app.editSession(session.id, {
+        endPosition: end,
+        minutes,
+        note: note.trim() || undefined,
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+  const remove = async () => {
+    setSaving(true);
+    try {
+      await app.deleteSession(session.id);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal open title="Korriger registrering" onClose={onClose}>
+      <div className="modal-form">
+        <p>
+          {formatDate(session.activityDate)} · start {session.startPosition}
+        </p>
+        <label className="field-label">
+          Slutt{book.unit === 'page' ? 'side' : 'dag'}
+          <input
+            type="number"
+            min={session.startPosition}
+            max={book.totalUnits}
+            value={end}
+            onChange={(event) => setEnd(Number(event.target.value))}
+          />
+        </label>
+        <label className="field-label">
+          Minutter
+          <input
+            type="number"
+            min="1"
+            max="600"
+            value={minutes}
+            onChange={(event) => setMinutes(Number(event.target.value))}
+          />
+        </label>
+        <label className="field-label">
+          Notis
+          <input maxLength={240} value={note} onChange={(event) => setNote(event.target.value)} />
+        </label>
+        <div className="button-row button-row--between">
+          <Button
+            variant="danger"
+            onClick={() => (confirmDelete ? void remove() : setConfirmDelete(true))}
+            loading={saving}
+          >
+            <Trash2 aria-hidden="true" /> {confirmDelete ? 'Bekreft sletting' : 'Slett økten'}
+          </Button>
+          <Button onClick={() => void save()} loading={saving}>
+            Lagre endring
+          </Button>
+        </div>
+        {confirmDelete && (
+          <p className="form-error">
+            Økten og dens bokmerkehendelse fjernes. Senere økter beholdes.
+          </p>
+        )}
+      </div>
+    </Modal>
+  );
+}
