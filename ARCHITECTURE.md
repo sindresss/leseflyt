@@ -59,6 +59,8 @@ Det finnes ingen merge-semantikk. CSV, Markdown og ICS er avledede, enveiskjørt
 
 Vite PWA/Workbox precacher det lokale appskallet, ikoner og byggressurser. Første vellykkede nettilgang installerer service workeren; senere navigasjon og refresh kan fungere offline. En ny worker aktiveres bare etter at brukeren velger oppdatering.
 
+Alle ni ruter lastes sammen ved oppstart. Når hovedmenyen er synlig, behøver et fanebytte derfor ingen nye programfiler – heller ikke dersom GitHub Pages akkurat har erstattet den forrige versjonen og offlinekopien ikke er klar. En uventet sidefeil får en lesbar forklaring med manuelt nytt forsøk, aldri automatisk omstart av en økt.
+
 ## Verifikasjon og drift
 
 - Domenetester verifiserer malens summer, datoer, dynamiske intervaller, statusgrenser, fortsettelse og eksportescaping.
