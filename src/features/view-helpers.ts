@@ -150,8 +150,12 @@ export function sessionRangeLabel(session: ReadingSession, book: Book): string {
   const start = session.startPosition + 1;
   const end = session.endPosition ?? session.startPosition;
   if (end < start) return book.unit === 'day' ? 'Ingen tekst registrert' : 'Ingen sider registrert';
-  const unit = book.unit === 'day' ? 'Dag' : 'Side';
-  return start === end ? `${unit} ${end}` : `${unit} ${start}–${end}`;
+  return readingRangeLabel(book.unit, start, end);
+}
+
+export function readingRangeLabel(unit: Book['unit'], start: number, end: number): string {
+  const prefix = unit === 'day' ? 'Dag' : 'Side';
+  return start === end ? `${prefix} ${end}` : `${prefix} ${start}–${end}`;
 }
 
 export function taskDisplayRange(snapshot: AppSnapshot, task: ReadingTask): DynamicRange {
@@ -212,8 +216,7 @@ export function planRangeLabel(
   projected?: DynamicRange,
 ): string {
   const book = getBook(snapshot, task.bookId);
-  const rangeLabel = (start: number, end: number) =>
-    book.unit === 'day' ? `Dag ${start}` : start === end ? `Side ${start}` : `Side ${start}–${end}`;
+  const rangeLabel = (start: number, end: number) => readingRangeLabel(book.unit, start, end);
   if (mode === 'original') return rangeLabel(task.plannedStart, task.plannedEnd);
   if (projected)
     return projected.targetUnits === 0
@@ -240,7 +243,7 @@ export function taskLabel(snapshot: AppSnapshot, task: ReadingTask): string {
   const book = getBook(snapshot, task.bookId);
   const range = dynamicRange(snapshot, task);
   if (range.finished) return 'Boken er ferdig';
-  return book.unit === 'day' ? `Dag ${range.start}` : `Side ${range.start}–${range.end}`;
+  return readingRangeLabel(book.unit, range.start, range.end);
 }
 
 export const statusLabels: Record<RhythmStatus, string> = {

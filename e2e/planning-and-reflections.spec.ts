@@ -149,7 +149,7 @@ test.describe('plan, fleks og refleksjon', () => {
       name: /Det jeg kjenner mest igjen fra denne uken/,
     });
     await reflection.fill('Jeg vil holde fast i den rolige rytmen.');
-    await page.getByRole('heading', { name: /God (morgen|ettermiddag|kveld)/ }).click();
+    await page.getByRole('heading', { name: /^God (morgen|formiddag|ettermiddag|kveld)/ }).click();
     await expect(page.getByText('Lagret på denne enheten').first()).toBeVisible();
 
     await page.goto('/#/refleksjoner');

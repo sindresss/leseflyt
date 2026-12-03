@@ -13,6 +13,7 @@ import {
   formatMinutes,
   formatProgressPercent,
   formatShortDate,
+  planRangeLabel,
   upcomingReading,
   sessionRangeLabel,
   sessionsForBook,
@@ -175,10 +176,14 @@ export function BookDetailPage() {
             return (
               <Link to="/refleksjoner" key={prompt.id}>
                 <span>
-                  <strong>{formatShortDate(prompt.scheduledDate)}</strong>
+                  <strong>
+                    {formatShortDate(
+                      entry?.value.trim() ? entry.writtenDate : prompt.scheduledDate,
+                    )}
+                  </strong>
                   <small>{prompt.label ?? prompt.text}</small>
                 </span>
-                <span>{entry?.value ? 'Skrevet' : 'Ikke tatt ennå'}</span>
+                <span>{entry?.value.trim() ? 'Skrevet' : 'Ikke tatt ennå'}</span>
               </Link>
             );
           })}
@@ -199,17 +204,8 @@ export function BookDetailPage() {
                 <span>
                   <strong>{formatShortDate(task.scheduledDate)}</strong>
                   <small>
-                    {(() => {
-                      const projected = projections.get(task.id);
-                      const range = projected
-                        ? book.unit === 'day'
-                          ? `Dag ${projected.start}`
-                          : `Side ${projected.start}–${projected.end}`
-                        : book.unit === 'day'
-                          ? `Dag ${task.plannedStart}`
-                          : `Mål: ${task.targetUnits} sider`;
-                      return task.kind === 'continuation' ? `Fortsettelse · ${range}` : range;
-                    })()}
+                    {task.kind === 'continuation' && 'Fortsettelse · '}
+                    {planRangeLabel(snapshot, task, 'current', projections.get(task.id))}
                   </small>
                 </span>
                 <StatusLabel tone={taskStatusTone(task.status)}>

@@ -5,7 +5,13 @@ import { useApp } from '../../app/AppContext';
 import { dynamicRange as rangeFromBookmark, unavailableReadingReason } from '../../domain/progress';
 import type { SessionMode } from '../../domain/types';
 import { Button, Modal, ProgressBar } from '../../shared/ui';
-import { activeDurationSeconds, dynamicRange, formatMinutes, getBook } from '../view-helpers';
+import {
+  activeDurationSeconds,
+  dynamicRange,
+  formatMinutes,
+  getBook,
+  readingRangeLabel,
+} from '../view-helpers';
 
 export function FocusSessionPage() {
   const { taskId } = useParams();
@@ -110,7 +116,7 @@ export function FocusSessionPage() {
           <h1 tabIndex={-1}>
             {book.unit === 'day'
               ? `Dagens tekst · dag ${range.start}`
-              : `Side ${range.start}–${range.end}`}
+              : readingRangeLabel(book.unit, range.start, range.end)}
           </h1>
           <p>Velg den formen som passer akkurat nå.</p>
           {startError && (

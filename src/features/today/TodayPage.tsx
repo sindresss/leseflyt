@@ -40,6 +40,7 @@ import {
   taskLabel,
   upcomingReading,
   sessionRangeLabel,
+  readingRangeLabel,
 } from '../view-helpers';
 
 export function TodayPage() {
@@ -410,7 +411,7 @@ function TodayTaskCard({
                   ? 'Boken er ferdig'
                   : book.unit === 'day'
                     ? `Dagens tekst · dag ${range.start}`
-                    : `Side ${range.start}–${range.end}`}
+                    : readingRangeLabel(book.unit, range.start, range.end)}
             </p>
           </div>
         </div>

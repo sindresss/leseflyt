@@ -2,8 +2,22 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
-import { makeApp, renderWithApp } from '../../test/app-fixtures';
+import { makeApp, makeSnapshot, renderWithApp } from '../../test/app-fixtures';
 import { BookDetailPage } from './BookDetailPage';
+
+it('viser siste uleste side bare én gang på boksiden', () => {
+  const app = makeApp(makeSnapshot({ bookPositions: { transitions: 223 } }));
+  renderWithApp(
+    <Routes>
+      <Route path="/boker/:bookId" element={<BookDetailPage />} />
+    </Routes>,
+    app,
+    '/boker/transitions',
+  );
+  const plan = within(screen.getByRole('region', { name: 'Gjenværende plan' }));
+  expect(plan.getAllByText('Side 224', { exact: true })).toHaveLength(1);
+  expect(plan.getAllByText('Utgår hvis boken er ferdig')).toHaveLength(11);
+});
 
 it('beholder endrede bokfelt ved feil og prøver den samlede lagringen på nytt', async () => {
   const user = userEvent.setup();

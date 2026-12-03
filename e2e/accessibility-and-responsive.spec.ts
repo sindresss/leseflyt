@@ -52,7 +52,7 @@ test.describe('tilgjengelighet og responsive flater', () => {
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
       for (const [route, heading] of [
-        ['/i-dag', /God (morgen|ettermiddag|kveld)/],
+        ['/i-dag', /^God (morgen|formiddag|ettermiddag|kveld)/],
         ['/plan', 'Plan'],
         ['/boker', 'Bøker'],
         ['/innsikt', 'Innsikt'],
@@ -74,7 +74,7 @@ test.describe('tilgjengelighet og responsive flater', () => {
     await completeOnboarding(page, { startDate: norwayToday() });
 
     for (const [route, heading] of [
-      ['/i-dag', /God (morgen|ettermiddag|kveld)/],
+      ['/i-dag', /^God (morgen|formiddag|ettermiddag|kveld)/],
       ['/plan', 'Plan'],
       ['/boker', 'Bøker'],
       ['/boker/transitions', 'Transitions'],
