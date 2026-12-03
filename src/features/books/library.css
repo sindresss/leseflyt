@@ -64,6 +64,8 @@
 
 .library-volume__title h2 {
   margin: 0 0 0.25rem;
+  font-family: var(--font-literary);
+  font-weight: 550;
   font-size: clamp(1.18rem, 5.8cqi, 1.75rem);
   letter-spacing: -0.025em;
   text-wrap: initial;

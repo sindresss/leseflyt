@@ -322,7 +322,7 @@ p {
 }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .app-bottom-nav {
-    background: color-mix(in srgb, var(--surface) 90%, transparent);
+    background: color-mix(in srgb, var(--surface) 96%, transparent);
     -webkit-backdrop-filter: saturate(125%) blur(18px);
     backdrop-filter: saturate(125%) blur(18px);
   }
@@ -344,7 +344,7 @@ p {
 
 .app-nav__list--bottom {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.32fr);
   min-block-size: var(--nav-height);
 }
 
@@ -380,6 +380,7 @@ p {
   gap: 0.22rem;
   padding: 0.4rem 0.15rem;
   font-size: clamp(0.63rem, 2.4vw, 0.72rem);
+  font-weight: 550;
   letter-spacing: 0.005em;
   text-align: center;
 }
@@ -2117,19 +2118,20 @@ p {
   gap: 0.55rem;
 }
 .today-task__actions > .ui-button {
-  flex: 1 1 8.5rem;
+  flex: 2 1 12rem;
   min-block-size: 3rem;
   border-radius: 2rem;
+  padding: 0.8rem 1rem;
+  font-size: 1rem;
 }
 .reading-more {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.38rem;
-  flex: 1 1 5.2rem;
-  max-inline-size: 10rem;
+  flex: 1 1 auto;
   min-block-size: 3rem;
-  padding: 0.55rem 0.8rem;
+  padding: 0.55rem 0.75rem;
   color: var(--text);
   background: var(--surface-muted);
   border: 0;

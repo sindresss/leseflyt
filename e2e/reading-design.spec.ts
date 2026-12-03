@@ -10,6 +10,19 @@ async function expectTouchTarget(control: Locator) {
   expect(box?.height).toBeGreaterThanOrEqual(44);
 }
 
+async function expectSingleLine(label: Locator) {
+  const lines = await label.evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return new Set(
+      [...range.getClientRects()]
+        .filter((rect) => rect.width > 0)
+        .map((rect) => Math.round(rect.top)),
+    ).size;
+  });
+  expect(lines).toBe(1);
+}
+
 async function expectUnstretchedCover(cover: Locator) {
   await expect(cover).toBeVisible();
   await expect
@@ -50,10 +63,14 @@ test('holder dagens bok, hyllen og bokdetaljen lesbare og trykkbare på iPhone',
   await expect(links).toHaveCount(5);
   await expect(current).toHaveCount(1);
   await expect(current).toHaveAccessibleName('I dag');
-  for (const link of await links.all()) await expectTouchTarget(link);
+  for (const link of await links.all()) {
+    await expectTouchTarget(link);
+    await expectSingleLine(link.locator('span'));
+  }
 
   const start = page.getByRole('button', { name: /Start leseøkt/ });
   await expectTouchTarget(start);
+  await expectSingleLine(start.locator('span'));
   await expect(start).toBeInViewport({ ratio: 1 });
   const buttonBox = await start.boundingBox();
   const navBox = await nav.boundingBox();
