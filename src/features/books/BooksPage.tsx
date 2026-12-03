@@ -29,7 +29,7 @@ export function BooksPage() {
             : `${finished} av ${books.length} bøker lest`
         }
       />
-      <ul className="library-shelf" role="list">
+      <ul className="library-shelf" aria-label="Bøker i leseplanen">
         {books.map(({ book, position, nextTask }) => {
           const percentLabel = formatProgressPercent(position, book.totalUnits);
           const isFinished = position >= book.totalUnits;
