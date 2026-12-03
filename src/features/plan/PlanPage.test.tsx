@@ -32,7 +32,7 @@ describe('planvisninger', () => {
     const user = userEvent.setup();
     const snapshot = makeSnapshot({ bookPositions: { transitions: 223 } });
     renderWithApp(<PlanPage />, makeApp(snapshot));
-    await user.click(screen.getByRole('button', { name: 'Kalender', exact: true }));
+    await user.click(screen.getByRole('button', { name: 'Kalender' }));
     expect(screen.getByText('Side 224')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Neste kalenderuke' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

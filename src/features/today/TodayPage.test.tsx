@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { addDays } from '../../domain';
+import { addDays, previewPlanReflow } from '../../domain';
 import {
   makeApp,
   makeSnapshot,
@@ -12,6 +12,27 @@ import {
 import { TodayPage } from './TodayPage';
 
 describe('I dag', () => {
+  it('tilbyr en forhåndsvisning etter lang pause, uten å endre noe ved avbryt', async () => {
+    const user = userEvent.setup();
+    const snapshot = makeSnapshot({ planStartDate: addDays(TEST_TODAY, -90) });
+    const app = makeApp(snapshot);
+    app.previewReflow = (date) =>
+      previewPlanReflow(
+        snapshot.tasks,
+        snapshot.reflectionPrompts,
+        snapshot.reflectionEntries,
+        date,
+      );
+    renderWithApp(<TodayPage />, app);
+    await user.click(screen.getByRole('button', { name: 'Fortsett leseplanen' }));
+    const dialog = screen.getByRole('dialog', { name: 'Juster resten av planen' });
+    expect(within(dialog).getByLabelText('Ny startdato for første ufullførte økt')).toHaveValue(
+      TEST_TODAY,
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Avbryt' }));
+    expect(app.applyReflow).not.toHaveBeenCalled();
+  });
+
   it('bruker liten forbokstav på ukedagen midt i en setning', () => {
     const snapshot = makeSnapshot({ planStartDate: addDays(TEST_TODAY, 1) });
 

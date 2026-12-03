@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
+import { ReflowModal } from '../plan/ReflowModal';
 import { differenceInCalendarDays, flexSuggestion, isRhythmComplete } from '../../domain';
 import { useAutosave } from '../../shared/lib/useAutosave';
 import { AutosaveStatus } from '../../shared/ui/AutosaveStatus';
@@ -49,6 +50,7 @@ export function TodayPage() {
   const [moveTask, setMoveTask] = useState<ReadingTask | null>(null);
   const [busy, setBusy] = useState('');
   const [actionError, setActionError] = useState('');
+  const [resumeOpen, setResumeOpen] = useState(false);
 
   const tasks = useMemo(
     () =>
@@ -68,6 +70,16 @@ export function TodayPage() {
   );
   const dayOffset = differenceInCalendarDays(today, snapshot.plan.currentStartDate);
   const nextTask = upcomingReading(snapshot, today)[0];
+  const planElapsed = dayOffset > 76;
+  const booksFinished =
+    planElapsed &&
+    snapshot.books.every((book) => currentBookmark(snapshot, book.id) >= book.totalUnits);
+  const canResume =
+    planElapsed &&
+    !booksFinished &&
+    !nextTask &&
+    !activeSession &&
+    !!app.previewReflow(today)?.taskChanges.length;
   const readings = snapshot.sessions
     .filter((s) => s.state === 'completed' && s.activityDate === today)
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
@@ -252,16 +264,32 @@ export function TodayPage() {
       ) : (
         <EmptyState
           icon={<Feather aria-hidden="true" />}
-          title={dayOffset < 0 ? 'Planen begynner snart' : 'Ingen økt planlagt i dag'}
+          title={
+            booksFinished
+              ? 'Alle fem bøkene er ferdigleste'
+              : canResume
+                ? 'Vil du lese videre?'
+                : dayOffset < 0
+                  ? 'Planen begynner snart'
+                  : 'Ingen økt planlagt i dag'
+          }
           description={
             dayOffset < 0
               ? 'Du finner den opprinnelige rytmen i planen.'
-              : dayOffset > 76
-                ? 'Planperioden er ferdig. Bøkene og refleksjonene dine er fortsatt her.'
-                : 'En fri dag er også en del av rytmen.'
+              : booksFinished
+                ? 'Du finner fortsatt notatene og refleksjonene dine i appen.'
+                : canResume
+                  ? 'Bokmerkene dine er her. Legg resten av lesingen inn fra en dato som passer deg.'
+                  : planElapsed
+                    ? 'De elleve ukene er over. Du kan fortsatt lese i ditt eget tempo.'
+                    : 'En fri dag er også en del av rytmen.'
           }
           action={
-            dayOffset < 0 ? (
+            canResume ? (
+              <Button onClick={() => setResumeOpen(true)}>
+                Fortsett leseplanen <ArrowRight aria-hidden="true" />
+              </Button>
+            ) : dayOffset < 0 ? (
               <Button variant="secondary" onClick={() => navigate('/plan')}>
                 Se første uke <ArrowRight aria-hidden="true" />
               </Button>
@@ -270,6 +298,7 @@ export function TodayPage() {
         />
       )}
 
+      {resumeOpen && <ReflowModal onClose={() => setResumeOpen(false)} />}
       {showNext && <NextBookmark task={nextTask} first={dayOffset < 0 && !readings.length} />}
 
       {prompts.length > 0 && (
