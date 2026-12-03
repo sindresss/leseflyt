@@ -5,6 +5,7 @@ import { AppShell } from './AppShell';
 import { useApp } from './AppContext';
 import { PwaUpdatePrompt } from './PwaUpdatePrompt';
 import { RouteFocus } from './RouteFocus';
+import { RouteRecovery } from './RouteRecovery';
 
 const OnboardingPage = lazy(() =>
   import('../features/onboarding/OnboardingPage').then((module) => ({
@@ -44,25 +45,27 @@ export function AppRouter() {
   return (
     <>
       <RouteFocus />
-      <Suspense fallback={<RouteLoading />}>
-        <Routes>
-          <Route path="/" element={<RootRedirect />} />
-          <Route path="/onboarding" element={<OnboardingPage />} />
-          <Route element={<RequireOnboarding />}>
-            <Route path="/okt/:taskId" element={<FocusSessionPage />} />
-            <Route element={<AppShell />}>
-              <Route path="/i-dag" element={<TodayPage />} />
-              <Route path="/plan" element={<PlanPage />} />
-              <Route path="/boker" element={<BooksPage />} />
-              <Route path="/boker/:bookId" element={<BookDetailPage />} />
-              <Route path="/innsikt" element={<InsightsPage />} />
-              <Route path="/refleksjoner" element={<ReflectionsPage />} />
-              <Route path="/innstillinger" element={<SettingsPage />} />
+      <RouteRecovery>
+        <Suspense fallback={<RouteLoading />}>
+          <Routes>
+            <Route path="/" element={<RootRedirect />} />
+            <Route path="/onboarding" element={<OnboardingPage />} />
+            <Route element={<RequireOnboarding />}>
+              <Route path="/okt/:taskId" element={<FocusSessionPage />} />
+              <Route element={<AppShell />}>
+                <Route path="/i-dag" element={<TodayPage />} />
+                <Route path="/plan" element={<PlanPage />} />
+                <Route path="/boker" element={<BooksPage />} />
+                <Route path="/boker/:bookId" element={<BookDetailPage />} />
+                <Route path="/innsikt" element={<InsightsPage />} />
+                <Route path="/refleksjoner" element={<ReflectionsPage />} />
+                <Route path="/innstillinger" element={<SettingsPage />} />
+              </Route>
             </Route>
-          </Route>
-          <Route path="*" element={<RootRedirect />} />
-        </Routes>
-      </Suspense>
+            <Route path="*" element={<RootRedirect />} />
+          </Routes>
+        </Suspense>
+      </RouteRecovery>
       <PwaUpdatePrompt />
     </>
   );

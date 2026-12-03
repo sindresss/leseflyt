@@ -1362,6 +1362,22 @@ p {
 
 /* Notices and loading */
 
+.route-recovery {
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  gap: var(--space-5);
+  max-inline-size: 32rem;
+  min-block-size: 90svh;
+  margin-inline: auto;
+  padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right))
+    max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+}
+
+.route-recovery :is(h1, p) {
+  margin: 0;
+}
+
 .ui-notice {
   display: grid;
   gap: var(--space-1);
