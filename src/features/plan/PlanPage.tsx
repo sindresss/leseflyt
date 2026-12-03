@@ -18,7 +18,7 @@ import {
   PenLine,
 } from 'lucide-react';
 import { useApp } from '../../app/AppContext';
-import { differenceInCalendarDays } from '../../domain';
+import { compareTasks, differenceInCalendarDays, localDateFromInstant } from '../../domain';
 import type { ReadingTask } from '../../domain/types';
 import { Button, Modal, PageHeader, StatusLabel } from '../../shared/ui';
 import {
@@ -26,6 +26,7 @@ import {
   formatShortDate,
   flexDateForWeek,
   getBook,
+  planRangeLabel,
   projectedTaskRanges,
   statusLabels,
   taskStatusTone,
@@ -39,13 +40,17 @@ export function PlanPage() {
   const { snapshot, today } = app;
   const [view, setView] = useState<View>('timeline');
   const [scheduleMode, setScheduleMode] = useState<ScheduleMode>('current');
-  const initialWeek = Math.min(
-    11,
-    Math.max(
-      1,
-      Math.floor(differenceInCalendarDays(today, snapshot.plan.currentStartDate) / 7) + 1,
-    ),
-  );
+  const weeks = [
+    ...new Set([
+      ...Array.from({ length: 11 }, (_, i) => i + 1),
+      ...snapshot.tasks
+        .filter((task) => scheduleMode === 'current' && task.kind === 'continuation')
+        .map((task) => task.week),
+    ]),
+  ].sort((a, b) => a - b);
+  const currentWeek =
+    Math.floor(differenceInCalendarDays(today, snapshot.plan.currentStartDate) / 7) + 1;
+  const initialWeek = weeks.find((week) => week >= currentWeek) ?? weeks.at(-1) ?? 1;
   const [selectedWeek, setSelectedWeek] = useState(initialWeek);
   const [selectedDate, setSelectedDate] = useState(today);
   const [reflowOpen, setReflowOpen] = useState(false);
@@ -111,7 +116,11 @@ export function PlanPage() {
           <span className="sr-only">Velg planversjon</span>
           <select
             value={scheduleMode}
-            onChange={(event) => setScheduleMode(event.target.value as ScheduleMode)}
+            onChange={(event) => {
+              const mode = event.target.value as ScheduleMode;
+              setScheduleMode(mode);
+              if (mode === 'original') setSelectedWeek((week) => Math.min(11, week));
+            }}
           >
             <option value="current">Gjeldende plan</option>
             <option value="original">Original plan</option>
@@ -128,6 +137,7 @@ export function PlanPage() {
       {view === 'timeline' ? (
         <Timeline
           selectedWeek={selectedWeek}
+          weeks={weeks}
           setSelectedWeek={setSelectedWeek}
           scheduleMode={scheduleMode}
           onSelectDate={(date) => {
@@ -138,6 +148,7 @@ export function PlanPage() {
       ) : (
         <CalendarView
           selectedDate={selectedDate}
+          onChangeWeek={setSelectedDate}
           onSelectDate={(date) => {
             setSelectedDate(date);
             setDayOpen(true);
@@ -169,8 +180,11 @@ export function PlanPage() {
                         : 'Resten av planen justert'}
                   </span>
                   <small>
-                    {formatDate(adjustment.createdAt.slice(0, 10), 'd. MMM yyyy')} ·{' '}
-                    {adjustment.taskChanges.length} oppgaver
+                    {formatDate(
+                      localDateFromInstant(adjustment.createdAt, snapshot.settings.timeZone),
+                      'd. MMM yyyy',
+                    )}{' '}
+                    · {adjustment.taskChanges.length} oppgaver
                   </small>
                 </div>
               ))}
@@ -191,30 +205,40 @@ export function PlanPage() {
       </section>
 
       <ReflowModal open={reflowOpen} onClose={() => setReflowOpen(false)} />
-      <DayDetailModal
-        date={selectedDate}
-        open={dayOpen}
-        scheduleMode={scheduleMode}
-        onClose={() => setDayOpen(false)}
-      />
+      {dayOpen && (
+        <DayDetailModal
+          date={selectedDate}
+          open={dayOpen}
+          scheduleMode={scheduleMode}
+          onClose={() => setDayOpen(false)}
+        />
+      )}
     </div>
   );
 }
 
 function Timeline({
   selectedWeek,
+  weeks,
   setSelectedWeek,
   scheduleMode,
   onSelectDate,
 }: {
   selectedWeek: number;
+  weeks: number[];
   setSelectedWeek: (week: number) => void;
   scheduleMode: ScheduleMode;
   onSelectDate: (date: string) => void;
 }) {
   const { snapshot, today } = useApp();
-  const weekTasks = snapshot.tasks.filter((task) => task.week === selectedWeek);
-  const projections = projectedTaskRanges(snapshot);
+  const weekTasks = snapshot.tasks
+    .filter(
+      (task) =>
+        task.week === selectedWeek && (scheduleMode === 'current' || task.kind === 'standard'),
+    )
+    .sort(compareTasks);
+  const projections = projectedTaskRanges(snapshot, today);
+  const weekIndex = weeks.indexOf(selectedWeek);
   const phase = selectedWeek <= 3 ? 1 : selectedWeek <= 7 ? 2 : 3;
   const phaseTitle =
     phase === 1
@@ -223,7 +247,14 @@ function Timeline({
         ? 'Arbeid og et godt nok liv'
         : 'Plikt, tid og det som betyr noe';
   const dateKey = scheduleMode === 'current' ? 'scheduledDate' : 'originalDate';
-  const dates = Array.from(new Set(weekTasks.map((task) => task[dateKey]))).sort();
+  const dates = Array.from(
+    new Set([
+      ...weekTasks.map((task) => task[dateKey]),
+      ...snapshot.reflectionPrompts
+        .filter((prompt) => prompt.week === selectedWeek && prompt.kind === 'reflection')
+        .map((prompt) => prompt[dateKey]),
+    ]),
+  ).sort();
   const flexDate = flexDateForWeek(snapshot, selectedWeek, scheduleMode);
   if (selectedWeek <= 7 && !dates.includes(flexDate)) dates.push(flexDate);
   dates.sort();
@@ -236,7 +267,7 @@ function Timeline({
           size="small"
           aria-label="Forrige uke"
           disabled={selectedWeek === 1}
-          onClick={() => setSelectedWeek(selectedWeek - 1)}
+          onClick={() => setSelectedWeek(weeks[weekIndex - 1] ?? selectedWeek)}
         >
           <ChevronLeft aria-hidden="true" />
         </Button>
@@ -246,9 +277,9 @@ function Timeline({
             value={selectedWeek}
             onChange={(event) => setSelectedWeek(Number(event.target.value))}
           >
-            {Array.from({ length: 11 }, (_, index) => (
-              <option value={index + 1} key={index + 1}>
-                Uke {index + 1}
+            {weeks.map((week) => (
+              <option value={week} key={week}>
+                Uke {week}
               </option>
             ))}
           </select>
@@ -257,15 +288,15 @@ function Timeline({
           variant="ghost"
           size="small"
           aria-label="Neste uke"
-          disabled={selectedWeek === 11}
-          onClick={() => setSelectedWeek(selectedWeek + 1)}
+          disabled={weekIndex === weeks.length - 1}
+          onClick={() => setSelectedWeek(weeks[weekIndex + 1] ?? selectedWeek)}
         >
           <ChevronRight aria-hidden="true" />
         </Button>
       </div>
       <div className="timeline-phase-heading">
-        <span>Fase {phase}</span>
-        <h2>{phaseTitle}</h2>
+        <span>{selectedWeek > 11 ? 'Etter de elleve ukene' : `Fase ${phase}`}</span>
+        <h2>{selectedWeek > 11 ? 'Fortsettelse' : phaseTitle}</h2>
       </div>
       <div className="timeline-days">
         {dates.map((date) => {
@@ -273,7 +304,7 @@ function Timeline({
           const prompts = snapshot.reflectionPrompts.filter(
             (prompt) => prompt.week === selectedWeek && prompt[dateKey] === date,
           );
-          const isFlex = date === flexDate && tasks.length === 0;
+          const isFlex = selectedWeek <= 7 && date === flexDate && tasks.length === 0;
           return (
             <button
               type="button"
@@ -296,7 +327,7 @@ function Timeline({
                     <TimelineTask
                       key={task.id}
                       task={task}
-                      projected={scheduleMode === 'current' ? projections.get(task.id) : undefined}
+                      label={planRangeLabel(snapshot, task, scheduleMode, projections.get(task.id))}
                     />
                   ))
                 )}
@@ -315,22 +346,14 @@ function Timeline({
   );
 }
 
-function TimelineTask({
-  task,
-  projected,
-}: {
-  task: ReadingTask;
-  projected?: { start: number; end: number };
-}) {
+function TimelineTask({ task, label }: { task: ReadingTask; label: string }) {
   const { snapshot } = useApp();
   const book = getBook(snapshot, task.bookId);
-  const start = projected?.start ?? task.plannedStart;
-  const end = projected?.end ?? task.plannedEnd;
   return (
     <span className="timeline-task">
       <span>
         <strong>{book.shortTitle}</strong>
-        <small>{book.unit === 'day' ? `Dag ${start}` : `Side ${start}–${end}`}</small>
+        <small>{label}</small>
       </span>
       <StatusLabel tone={taskStatusTone(task.status)}>{statusLabels[task.status]}</StatusLabel>
     </span>
@@ -339,10 +362,12 @@ function TimelineTask({
 
 function CalendarView({
   selectedDate,
+  onChangeWeek,
   onSelectDate,
   scheduleMode,
 }: {
   selectedDate: string;
+  onChangeWeek: (date: string) => void;
   onSelectDate: (date: string) => void;
   scheduleMode: ScheduleMode;
 }) {
@@ -357,12 +382,45 @@ function CalendarView({
   const weekStart = startOfWeek(selected, { weekStartsOn });
   const weekDays = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
   const dateKey = scheduleMode === 'current' ? 'scheduledDate' : 'originalDate';
-  const tasksAt = (date: string) => snapshot.tasks.filter((task) => task[dateKey] === date);
+  const tasksAt = (date: string) =>
+    snapshot.tasks
+      .filter(
+        (task) =>
+          task[dateKey] === date && (scheduleMode === 'current' || task.kind === 'standard'),
+      )
+      .sort(compareTasks);
+  const changeWeek = (delta: number) => {
+    const date = addDays(selected, delta * 7);
+    setMonthDate(startOfMonth(date));
+    onChangeWeek(format(date, 'yyyy-MM-dd'));
+  };
 
   return (
     <section className="calendar-view">
       <div className="calendar-mobile">
-        <div className="week-strip">
+        <div className="week-navigator">
+          <Button
+            variant="ghost"
+            size="small"
+            aria-label="Forrige kalenderuke"
+            onClick={() => changeWeek(-1)}
+          >
+            <ChevronLeft aria-hidden="true" />
+          </Button>
+          <span>
+            {formatDate(format(weekStart, 'yyyy-MM-dd'), 'd. MMM')}–
+            {formatDate(format(addDays(weekStart, 6), 'yyyy-MM-dd'), 'd. MMM yyyy')}
+          </span>
+          <Button
+            variant="ghost"
+            size="small"
+            aria-label="Neste kalenderuke"
+            onClick={() => changeWeek(1)}
+          >
+            <ChevronRight aria-hidden="true" />
+          </Button>
+        </div>
+        <div className="week-strip" role="group" aria-label="Dager i valgt uke">
           {weekDays.map((day) => {
             const date = format(day, 'yyyy-MM-dd');
             const tasks = tasksAt(date);
@@ -372,6 +430,7 @@ function CalendarView({
                 key={date}
                 className={date === selectedDate ? 'is-selected' : ''}
                 aria-pressed={date === selectedDate}
+                aria-label={`${formatDate(date)}, ${tasks.length} leseoppgaver`}
                 onClick={() => onSelectDate(date)}
               >
                 <span>{format(day, 'EEEEE', { locale: nb })}</span>
@@ -421,7 +480,7 @@ function CalendarView({
         </div>
         <div
           className="month-grid"
-          role="grid"
+          role="group"
           aria-label={format(monthDate, 'MMMM yyyy', { locale: nb })}
         >
           {monthDays.map((day) => {
@@ -430,7 +489,6 @@ function CalendarView({
             return (
               <button
                 type="button"
-                role="gridcell"
                 key={date}
                 className={`${day.getMonth() !== monthDate.getMonth() ? 'is-outside' : ''} ${date === today ? 'is-today' : ''}`}
                 onClick={() => onSelectDate(date)}
@@ -460,20 +518,17 @@ function CalendarAgenda({
   tasks: ReadingTask[];
   scheduleMode: ScheduleMode;
 }) {
-  const { snapshot } = useApp();
-  const projections = projectedTaskRanges(snapshot);
+  const { snapshot, today } = useApp();
+  const projections = projectedTaskRanges(snapshot, today);
   return (
     <div className="calendar-agenda">
       <p className="eyebrow">{formatDate(date)}</p>
       {tasks.length ? (
         tasks.map((task) => {
-          const projected = scheduleMode === 'current' ? projections.get(task.id) : undefined;
-          const start = projected?.start ?? task.plannedStart;
-          const end = projected?.end ?? task.plannedEnd;
           return (
             <div key={task.id}>
               <strong>{getBook(snapshot, task.bookId).shortTitle}</strong>
-              <span>{start === end ? `Dag ${start}` : `Side ${start}–${end}`}</span>
+              <span>{planRangeLabel(snapshot, task, scheduleMode, projections.get(task.id))}</span>
             </div>
           );
         })
@@ -581,12 +636,36 @@ function DayDetailModal({
 }) {
   const app = useApp();
   const key = scheduleMode === 'current' ? 'scheduledDate' : 'originalDate';
-  const tasks = app.snapshot.tasks.filter((task) => task[key] === date);
-  const projections = projectedTaskRanges(app.snapshot);
+  const tasks = app.snapshot.tasks
+    .filter(
+      (task) => task[key] === date && (scheduleMode === 'current' || task.kind === 'standard'),
+    )
+    .sort(compareTasks);
+  const projections = projectedTaskRanges(app.snapshot, app.today);
   const [moving, setMoving] = useState<ReadingTask | null>(null);
   const [newDate, setNewDate] = useState(date);
+  const [moveError, setMoveError] = useState('');
+  const [saving, setSaving] = useState(false);
   const movePreview = moving && newDate ? app.previewTaskMove(moving.id, newDate) : null;
   const collisionCount = movePreview?.collisionTaskIds?.length ?? 0;
+  const prompts = app.snapshot.reflectionPrompts.filter(
+    (prompt) => prompt[key] === date && prompt.kind === 'reflection',
+  );
+  const move = async () => {
+    if (!moving || !movePreview || saving) return;
+    setSaving(true);
+    setMoveError('');
+    try {
+      await app.moveTask(moving.id, newDate);
+      onClose();
+    } catch (cause) {
+      setMoveError(
+        cause instanceof Error ? cause.message : 'Økten kunne ikke flyttes. Prøv igjen.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <Modal open={open} title={formatDate(date)} onClose={onClose}>
@@ -594,26 +673,26 @@ function DayDetailModal({
         {tasks.length ? (
           tasks.map((task) => {
             const book = getBook(app.snapshot, task.bookId);
-            const projected = scheduleMode === 'current' ? projections.get(task.id) : undefined;
-            const start = projected?.start ?? task.plannedStart;
-            const end = projected?.end ?? task.plannedEnd;
             return (
               <div className="day-detail-task" key={task.id}>
                 <div>
                   <strong>{book.shortTitle}</strong>
-                  <span>{book.unit === 'day' ? `Dag ${start}` : `Side ${start}–${end}`}</span>
+                  <span>
+                    {planRangeLabel(app.snapshot, task, scheduleMode, projections.get(task.id))}
+                  </span>
                 </div>
                 <StatusLabel tone={taskStatusTone(task.status)}>
                   {statusLabels[task.status]}
                 </StatusLabel>
                 {scheduleMode === 'current' &&
-                  task.status === 'notStarted' &&
+                  ['notStarted', 'partial', 'moved', 'skipped'].includes(task.status) &&
                   task.scheduledDate >= app.today && (
                     <Button
                       variant="ghost"
                       size="small"
                       onClick={() => {
                         setMoving(task);
+                        setMoveError('');
                         setNewDate(task.scheduledDate);
                       }}
                     >
@@ -626,6 +705,14 @@ function DayDetailModal({
         ) : (
           <p>Ingen økt planlagt denne dagen.</p>
         )}
+        {prompts.length > 0 && (
+          <section aria-label="Refleksjon">
+            <h3>Refleksjon</h3>
+            {prompts.map((prompt) => (
+              <p key={prompt.id}>{prompt.label ?? prompt.text}</p>
+            ))}
+          </section>
+        )}
         {moving && (
           <div className="inline-move-form">
             <label className="field-label">
@@ -633,7 +720,11 @@ function DayDetailModal({
               <input
                 type="date"
                 value={newDate}
-                onChange={(event) => setNewDate(event.target.value)}
+                min={app.today}
+                onChange={(event) => {
+                  setNewDate(event.target.value);
+                  setMoveError('');
+                }}
               />
             </label>
             <div className="date-preview">
@@ -648,6 +739,7 @@ function DayDetailModal({
                 planen.
               </p>
             )}
+            {moveError && <p role="alert">{moveError}</p>}
             <div className="button-row">
               <Button variant="ghost" size="small" onClick={() => setMoving(null)}>
                 Avbryt
@@ -655,12 +747,8 @@ function DayDetailModal({
               <Button
                 size="small"
                 disabled={!movePreview || movePreview.taskChanges.length === 0}
-                onClick={() =>
-                  void app.moveTask(moving.id, newDate).then(() => {
-                    setMoving(null);
-                    onClose();
-                  })
-                }
+                loading={saving}
+                onClick={() => void move()}
               >
                 Flytt økten
               </Button>

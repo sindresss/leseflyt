@@ -8,6 +8,7 @@ import {
   differenceInCalendarDays,
   dynamicRange as calculateDynamicRange,
   projectDynamicRanges,
+  isUpcomingReadingTask,
 } from '../domain';
 import type {
   AppSnapshot,
@@ -141,12 +142,7 @@ export function upcomingReading(
       .map((book) => book.id),
   );
   return snapshot.tasks
-    .filter(
-      (task) =>
-        unfinished.has(task.bookId) &&
-        task.scheduledDate >= from &&
-        ['notStarted', 'partial', 'moved', 'inProgress'].includes(task.status),
-    )
+    .filter((task) => unfinished.has(task.bookId) && isUpcomingReadingTask(task, from))
     .sort(compareTasks);
 }
 
@@ -190,18 +186,15 @@ export function taskDisplayRange(snapshot: AppSnapshot, task: ReadingTask): Dyna
   };
 }
 
-export function projectedTaskRanges(snapshot: AppSnapshot): Map<string, DynamicRange> {
+export function projectedTaskRanges(
+  snapshot: AppSnapshot,
+  today: string,
+): Map<string, DynamicRange> {
   const ranges = new Map<string, DynamicRange>();
+  const upcoming = upcomingReading(snapshot, today);
   for (const book of snapshot.books) {
-    const incompleteTasks = snapshot.tasks.filter(
-      (task) =>
-        task.bookId === book.id &&
-        task.status !== 'completed' &&
-        task.status !== 'shortCompleted' &&
-        task.status !== 'unneeded',
-    );
     for (const projected of projectDynamicRanges(
-      incompleteTasks,
+      upcoming,
       book,
       currentBookmark(snapshot, book.id),
     )) {
@@ -209,6 +202,32 @@ export function projectedTaskRanges(snapshot: AppSnapshot): Map<string, DynamicR
     }
   }
   return ranges;
+}
+
+/** All three plan surfaces present the same meaning for an interval. */
+export function planRangeLabel(
+  snapshot: AppSnapshot,
+  task: ReadingTask,
+  mode: 'current' | 'original',
+  projected?: DynamicRange,
+): string {
+  const book = getBook(snapshot, task.bookId);
+  const rangeLabel = (start: number, end: number) =>
+    book.unit === 'day' ? `Dag ${start}` : start === end ? `Side ${start}` : `Side ${start}–${end}`;
+  if (mode === 'original') return rangeLabel(task.plannedStart, task.plannedEnd);
+  if (projected)
+    return projected.targetUnits === 0
+      ? 'Utgår hvis boken er ferdig'
+      : rangeLabel(projected.start, projected.end);
+  const recorded = snapshot.sessions
+    .filter((s) => s.taskId === task.id && s.state === 'completed')
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  if (recorded.length) return recorded.map((s) => sessionRangeLabel(s, book)).join(' · ');
+  if (task.status === 'unneeded' || currentBookmark(snapshot, book.id) >= book.totalUnits)
+    return 'Boken er ferdig';
+  return book.unit === 'day'
+    ? 'Planlagt: én dagstekst'
+    : `Planlagt: ${task.targetUnits} ${task.targetUnits === 1 ? 'side' : 'sider'}`;
 }
 
 export function getBook(snapshot: AppSnapshot, bookId: BookId): Book {

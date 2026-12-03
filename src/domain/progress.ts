@@ -12,6 +12,14 @@ import type {
 export const SHORT_SESSION_MINIMUM_UNITS = 5;
 export const SHORT_SESSION_MINIMUM_SECONDS = 8 * 60;
 
+/** A template row in the past, or one explicitly skipped, does not consume future reading. */
+export function isUpcomingReadingTask(task: ReadingTask, from: string): boolean {
+  return (
+    task.scheduledDate >= from &&
+    ['notStarted', 'partial', 'moved', 'inProgress'].includes(task.status)
+  );
+}
+
 export function currentBookmark(book: Book, events: BookmarkEvent[]): number {
   const latest = [...events]
     .filter((event) => event.bookId === book.id)

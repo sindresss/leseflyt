@@ -7,6 +7,7 @@ import {
   formatProgressPercent,
   getGreeting,
   projectedTaskRanges,
+  planRangeLabel,
   upcomingReading,
 } from './view-helpers';
 
@@ -123,6 +124,48 @@ describe('fleksdato i gjeldende plan', () => {
 });
 
 describe('projiserte oppgaveintervaller', () => {
+  it('lar en gammel eller hoppet økt stå uten å forskuttere sider i neste økt', () => {
+    const snapshot = snapshotWith([]);
+    const book = snapshot.books.find((b) => b.id === 'transitions')!;
+    book.initialPosition = 223;
+    const tasks = snapshot.tasks.filter((task) => task.bookId === book.id);
+    tasks[0]!.status = 'partial';
+    tasks[1]!.status = 'skipped';
+    const ranges = projectedTaskRanges(snapshot, tasks[1]!.scheduledDate);
+    expect(ranges.has(tasks[0]!.id)).toBe(false);
+    expect(ranges.has(tasks[1]!.id)).toBe(false);
+    expect(planRangeLabel(snapshot, tasks[2]!, 'current', ranges.get(tasks[2]!.id))).toBe(
+      'Side 224',
+    );
+    expect(planRangeLabel(snapshot, tasks[3]!, 'current', ranges.get(tasks[3]!.id))).toBe(
+      'Utgår hvis boken er ferdig',
+    );
+    expect(planRangeLabel(snapshot, tasks[0]!, 'original')).toBe('Side 1–18');
+  });
+  it('viser faktiske sider på korte økter i gjeldende plan, og malens mål i originalplanen', () => {
+    const snapshot = snapshotWith([]);
+    const task = snapshot.tasks[0]!;
+    task.status = 'shortCompleted';
+    snapshot.sessions.push({
+      id: 'session:short',
+      taskId: task.id,
+      bookId: task.bookId,
+      mode: 'short',
+      state: 'completed',
+      activityDate: task.scheduledDate,
+      startedAt: NOW,
+      endedAt: NOW,
+      activeSeconds: 480,
+      accumulatedPauseSeconds: 0,
+      startPosition: 40,
+      endPosition: 45,
+      timerHidden: false,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    expect(planRangeLabel(snapshot, task, 'current')).toBe('Side 41–45');
+    expect(planRangeLabel(snapshot, task, 'original')).toBe('Side 1–18');
+  });
   it('starter etter faktisk bokmerke og overlapper ikke fremtidige oppgaver', () => {
     const snapshot = snapshotWith([]);
     const book = snapshot.books.find((candidate) => candidate.id === 'transitions')!;
@@ -130,7 +173,7 @@ describe('projiserte oppgaveintervaller', () => {
     const tasks = snapshot.tasks
       .filter((task) => task.bookId === book.id)
       .sort((left, right) => left.scheduledDate.localeCompare(right.scheduledDate));
-    const ranges = projectedTaskRanges(snapshot);
+    const ranges = projectedTaskRanges(snapshot, tasks[0]!.scheduledDate);
     const first = ranges.get(tasks[0]!.id)!;
     const second = ranges.get(tasks[1]!.id)!;
 

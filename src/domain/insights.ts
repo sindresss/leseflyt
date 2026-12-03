@@ -3,6 +3,7 @@ import {
   calculateActiveSeconds,
   classifySessionResult,
   currentBookmark,
+  isUpcomingReadingTask,
   sessionUnitsRead,
 } from './progress';
 import { CANONICAL_PLAN_TEMPLATE } from './template';
@@ -58,14 +59,7 @@ function dateForRequiredSession(
   planStartDate: LocalDate,
 ): LocalDate {
   const futureTasks = tasks
-    .filter(
-      (task) =>
-        task.bookId === book.id &&
-        task.status !== 'completed' &&
-        task.status !== 'shortCompleted' &&
-        task.status !== 'unneeded' &&
-        compareLocalDates(task.scheduledDate, today) >= 0,
-    )
+    .filter((task) => task.bookId === book.id && isUpcomingReadingTask(task, today))
     .sort(
       (left, right) =>
         compareLocalDates(left.scheduledDate, right.scheduledDate) ||
@@ -97,17 +91,11 @@ function estimateBookCompletion(
   planStartDate: LocalDate,
   pageFallbackMedian?: number,
 ): LocalDate | undefined {
-  if (position >= book.totalUnits) return today;
+  if (position >= book.totalUnits) return undefined;
   const remaining = book.totalUnits - position;
   if (!useActualPace) {
     return tasks
-      .filter(
-        (task) =>
-          task.bookId === book.id &&
-          task.status !== 'unneeded' &&
-          task.status !== 'completed' &&
-          task.status !== 'shortCompleted',
-      )
+      .filter((task) => task.bookId === book.id && isUpcomingReadingTask(task, today))
       .map((task) => task.scheduledDate)
       .sort(compareLocalDates)
       .at(-1);
@@ -156,10 +144,8 @@ export function calculateInsights({
       .filter(
         (task) =>
           task.bookId === book.id &&
-          task.status !== 'completed' &&
-          task.status !== 'shortCompleted' &&
-          task.status !== 'unneeded' &&
-          compareLocalDates(task.scheduledDate, today) >= 0,
+          position < book.totalUnits &&
+          isUpcomingReadingTask(task, today),
       )
       .map((task) => task.scheduledDate)
       .sort(compareLocalDates)[0];
@@ -270,7 +256,11 @@ export function calculateInsights({
         ? 0
         : differenceInCalendarDays(latestScheduledStandard, originalEndDate),
     originalEndDate,
-    estimatedEndDate: estimatedDates.length === 0 ? undefined : maxLocalDate(...estimatedDates),
+    estimatedEndDate:
+      estimatedDates.length === 0 ||
+      bookInsights.some((book) => book.position < book.total && !book.estimatedCompletionDate)
+        ? undefined
+        : maxLocalDate(...estimatedDates),
     weeklyRhythm,
     books: bookInsights,
   };

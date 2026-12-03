@@ -50,6 +50,22 @@ function bookmark(
 }
 
 describe('innsikt', () => {
+  it('gir ingen sluttdato i fortiden og teller ikke hoppede oppgaver som neste lesestund', () => {
+    const generated = generatePlan('2026-07-27', NOW);
+    generated.tasks[0]!.status = 'skipped';
+    const input = {
+      books: createSeedBooks(NOW),
+      tasks: generated.tasks,
+      sessions: [],
+      bookmarks: [],
+      plan: generated.plan,
+    };
+    const firstDay = calculateInsights({ ...input, today: '2026-07-27' });
+    expect(firstDay.books.find((b) => b.bookId === 'transitions')?.nextTaskDate).toBe('2026-07-28');
+    const expired = calculateInsights({ ...input, today: '2026-12-01' });
+    expect(expired.estimatedEndDate).toBeUndefined();
+    expect(expired.books.every((b) => b.nextTaskDate === undefined)).toBe(true);
+  });
   it('teller faktisk lesing i riktig planuke etter en stor datoforskyvning', () => {
     const generated = generatePlan('2026-01-05', NOW);
     const tasks = generated.tasks.map((task) => ({

@@ -196,9 +196,11 @@ export function InsightsPage() {
           <div>
             <dt>Gjeldende estimat</dt>
             <dd>
-              {insights.estimatedEndDate
-                ? formatDate(insights.estimatedEndDate, 'd. MMMM yyyy')
-                : formatDate(insights.originalEndDate, 'd. MMMM yyyy')}
+              {insights.books.every((book) => book.position >= book.total)
+                ? 'Alle bøkene er ferdiglest'
+                : insights.estimatedEndDate
+                  ? formatDate(insights.estimatedEndDate, 'd. MMMM yyyy')
+                  : 'Ingen sluttdato ennå'}
             </dd>
           </div>
           {insights.planShiftDays !== 0 && (
