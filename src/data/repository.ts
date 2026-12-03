@@ -138,7 +138,7 @@ export interface ManualSessionInput {
 
 export interface EditSessionInput {
   endPosition: number;
-  minutes: number;
+  minutes?: number;
   note?: string;
   activityDate?: LocalDate;
   meditationCompleted?: boolean;
@@ -911,7 +911,7 @@ export class DexieAppRepository implements AppRepository {
 
   async editSession(sessionId: string, input: EditSessionInput): Promise<SessionCompletionResult> {
     const now = this.timestamp(input.now);
-    assertIntegerInRange(input.minutes, 0, 24 * 60, 'Minutter');
+    if (input.minutes !== undefined) assertIntegerInRange(input.minutes, 0, 24 * 60, 'Minutter');
     return this.database.transaction(
       'rw',
       [
@@ -940,7 +940,8 @@ export class DexieAppRepository implements AppRepository {
           book.totalUnits,
           'Sluttposisjon',
         );
-        const activeSeconds = input.minutes * 60;
+        const activeSeconds =
+          input.minutes === undefined ? calculateActiveSeconds(session, now) : input.minutes * 60;
         const status = classifySessionResult({
           task,
           book,

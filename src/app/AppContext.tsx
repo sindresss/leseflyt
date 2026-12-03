@@ -45,7 +45,7 @@ export interface AppContextValue {
   ) => Promise<void>;
   editSession: (
     sessionId: string,
-    input: { endPosition: number; minutes: number; note?: string },
+    input: { endPosition: number; minutes?: number; note?: string },
   ) => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
   skipTask: (taskId: string) => Promise<void>;

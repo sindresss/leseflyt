@@ -181,6 +181,38 @@ describe('DexieAppRepository', () => {
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
+  it('lar en notis tømmes uten å runde 7:59 opp til en kort fullført økt', async () => {
+    await repository.initialize({ planStartDate: '2026-08-10', now: INITIAL_NOW });
+    const task = (await repository.getSnapshot()).tasks.find((t) => t.bookId === 'transitions')!;
+    const session = await repository.startSession({
+      taskId: task.id,
+      mode: 'normal',
+      now: '2026-08-10T18:00:00.000Z',
+    });
+    await repository.completeSession(session.id, {
+      endPosition: 4,
+      note: 'Fire sider',
+      now: '2026-08-10T18:07:59.000Z',
+    });
+    const edit = await repository.editSession(session.id, {
+      endPosition: 4,
+      note: '',
+      now: '2026-08-10T19:00:00.000Z',
+    });
+    expect(edit.session.activeSeconds).toBe(479);
+    expect(edit.status).toBe('partial');
+    expect(edit.session.note).toBeUndefined();
+    expect(
+      (
+        await repository.editSession(session.id, {
+          endPosition: 4,
+          minutes: 8,
+          now: '2026-08-10T19:01:00.000Z',
+        })
+      ).status,
+    ).toBe('shortCompleted');
+  });
+
   it('oppdaterer bokmerke og oppgavestatus ved redigering og sletting', async () => {
     await repository.initialize({ planStartDate: '2026-08-10', now: INITIAL_NOW });
     const task = (await repository.getSnapshot()).tasks[0]!;

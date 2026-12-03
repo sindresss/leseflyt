@@ -5,7 +5,7 @@ import { useApp } from '../../app/AppContext';
 import { dynamicRange as rangeFromBookmark } from '../../domain/progress';
 import type { SessionMode } from '../../domain/types';
 import { Button, Modal, ProgressBar } from '../../shared/ui';
-import { activeDurationSeconds, dynamicRange, getBook } from '../view-helpers';
+import { activeDurationSeconds, dynamicRange, formatMinutes, getBook } from '../view-helpers';
 
 export function FocusSessionPage() {
   const { taskId } = useParams();
@@ -245,47 +245,32 @@ function ActiveSession({
           </Button>
         </div>
       </section>
-      <FinishSessionModal sessionId={session.id} open={finishing} onClose={closeFinish} />
+      {finishing && <FinishSessionModal sessionId={session.id} onClose={closeFinish} />}
     </main>
   );
 }
 
-function FinishSessionModal({
-  sessionId,
-  open,
-  onClose,
-}: {
-  sessionId: string;
-  open: boolean;
-  onClose: () => void;
-}) {
+function FinishSessionModal({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
   const app = useApp();
   const navigate = useNavigate();
   const session = app.snapshot.sessions.find((item) => item.id === sessionId);
   const task = app.snapshot.tasks.find((item) => item.id === session?.taskId);
   const book = task ? getBook(app.snapshot, task.bookId) : undefined;
   const endPositionRef = useRef<HTMLInputElement>(null);
-  const [endPosition, setEndPosition] = useState<number | ''>('');
+  const [endPosition, setEndPosition] = useState<number | ''>(
+    book?.unit === 'day' && session ? session.startPosition : '',
+  );
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
-  const suggestedEnd =
-    session && book && book.unit === 'day'
-      ? Math.min(book.totalUnits, session.startPosition + 1)
-      : '';
-
-  useEffect(() => {
-    if (!open) return;
-    setEndPosition(suggestedEnd);
-    setNote('');
-  }, [open, sessionId, suggestedEnd]);
-
-  const elapsed = session ? activeDurationSeconds(session) : 0;
+  const [error, setError] = useState('');
+  const [elapsed] = useState(() => (session ? activeDurationSeconds(session) : 0));
   if (!session || !task || !book) return null;
   const units = endPosition === '' ? 0 : Math.max(0, endPosition - session.startPosition);
 
   const submit = async () => {
     if (endPosition === '') return;
     setSaving(true);
+    setError('');
     try {
       await app.completeSession(session.id, {
         endPosition,
@@ -293,6 +278,8 @@ function FinishSessionModal({
         activeSecondsOverride: elapsed,
       });
       void navigate('/i-dag', { replace: true });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Økten kunne ikke lagres. Prøv igjen.');
     } finally {
       setSaving(false);
     }
@@ -300,22 +287,32 @@ function FinishSessionModal({
 
   return (
     <Modal
-      open={open}
+      open
       title="Avslutt leseøkten"
       onClose={onClose}
       initialFocusRef={book.unit === 'page' ? endPositionRef : undefined}
     >
       <div className="modal-form finish-session-form">
         {book.unit === 'day' ? (
-          <div className="meditation-complete">
-            <CheckCircle />
-            <div>
-              <strong>Dagens tekst er lest</strong>
-              <span>
-                Dag {endPosition} av {book.totalUnits}
-              </span>
-            </div>
-          </div>
+          <label className="meditation-choice">
+            <input
+              type="checkbox"
+              checked={units > 0}
+              onChange={(event) =>
+                setEndPosition(
+                  event.target.checked
+                    ? Math.min(book.totalUnits, session.startPosition + 1)
+                    : session.startPosition,
+                )
+              }
+            />
+            <span>
+              <strong>Jeg leste dagens tekst</strong>
+              <small>
+                Dag {Math.min(book.totalUnits, session.startPosition + 1)} av {book.totalUnits}
+              </small>
+            </span>
+          </label>
         ) : (
           <label className="field-label">
             Faktisk sluttside
@@ -337,12 +334,14 @@ function FinishSessionModal({
         <div className="session-summary-line">
           <span>
             {book.unit === 'day'
-              ? 'Dagens tekst'
+              ? units > 0
+                ? 'Én tekst lest'
+                : 'Bare lesetid registreres'
               : endPosition === ''
                 ? 'Oppgi sluttside'
-                : `${units} sider`}
+                : `${units} ${units === 1 ? 'side' : 'sider'}`}
           </span>
-          <span>{Math.max(1, Math.round(elapsed / 60))} minutter</span>
+          <span>{formatMinutes(elapsed)}</span>
         </div>
         <label className="field-label">
           Valgfri énlinjesnotis
@@ -360,21 +359,18 @@ function FinishSessionModal({
           disabled={
             endPosition === '' ||
             endPosition < session.startPosition ||
-            endPosition > book.totalUnits
+            endPosition > book.totalUnits ||
+            !Number.isInteger(endPosition)
           }
         >
           Lagre økten
         </Button>
-        <p className="calm-note">Du trenger ikke gjøre mer i dag.</p>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
       </div>
     </Modal>
-  );
-}
-
-function CheckCircle() {
-  return (
-    <span className="meditation-complete__icon" aria-hidden="true">
-      ✓
-    </span>
   );
 }

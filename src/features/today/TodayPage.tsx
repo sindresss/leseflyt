@@ -10,20 +10,32 @@ import {
   MoveRight,
   PenLine,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
 import { differenceInCalendarDays, isRhythmComplete } from '../../domain';
 import type { ReadingTask, ReflectionPrompt } from '../../domain/types';
-import { Button, Divider, EmptyState, Modal, PageHeader, StatusLabel } from '../../shared/ui';
+import {
+  BookCover,
+  Button,
+  Divider,
+  EmptyState,
+  Modal,
+  PageHeader,
+  StatusLabel,
+} from '../../shared/ui';
 import {
   currentBookmark,
   dynamicRange,
   flexDateForWeek,
   formatDate,
+  formatMinutes,
   getBook,
   statusLabels,
   taskDisplayRange,
   taskStatusTone,
+  taskLabel,
+  upcomingReading,
+  sessionRangeLabel,
 } from '../view-helpers';
 
 export function TodayPage() {
@@ -51,14 +63,10 @@ export function TodayPage() {
     (session) => session.state === 'active' || session.state === 'paused',
   );
   const dayOffset = differenceInCalendarDays(today, snapshot.plan.currentStartDate);
-  const nextTaskDate = snapshot.tasks
-    .filter(
-      (task) =>
-        task.scheduledDate >= today &&
-        !['completed', 'shortCompleted', 'unneeded', 'skipped'].includes(task.status),
-    )
-    .map((task) => task.scheduledDate)
-    .sort()[0];
+  const nextTask = upcomingReading(snapshot, today)[0];
+  const readings = snapshot.sessions
+    .filter((s) => s.state === 'completed' && s.activityDate === today)
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   const flexWeek = Array.from({ length: 7 }, (_, index) => index + 1).find(
     (week) => flexDateForWeek(snapshot, week) === today,
   );
@@ -67,7 +75,9 @@ export function TodayPage() {
     (event) => event.type === 'flexFree' && event.date === today,
   );
   const planWeek =
-    tasks[0]?.week ?? flexWeek ?? (dayOffset >= 0 ? Math.floor(dayOffset / 7) + 1 : undefined);
+    tasks[0]?.week ??
+    flexWeek ??
+    (dayOffset >= 0 && dayOffset < 77 ? Math.floor(dayOffset / 7) + 1 : undefined);
   const flexCandidate = useMemo(() => {
     if (!isFlexDay || !planWeek || flexFreeChosen) return undefined;
     return snapshot.tasks
@@ -91,6 +101,9 @@ export function TodayPage() {
   const allDone =
     tasks.length > 0 &&
     tasks.every((task) => isRhythmComplete(task.status) || dynamicRange(snapshot, task).finished);
+  const showReceipt = !activeSession && readings.length > 0;
+  const showNext =
+    !activeSession && nextTask && nextTask.scheduledDate > today && (!isFlexDay || !flexCandidate);
   const phase =
     tasks[0]?.phase ?? (dayOffset >= 0 ? (dayOffset < 21 ? 1 : dayOffset < 49 ? 2 : 3) : undefined);
 
@@ -122,9 +135,6 @@ export function TodayPage() {
           Planens nye dag 1 er{' '}
           {formatDate(snapshot.plan.currentStartDate, 'EEEE d. MMMM', 'inline')}. Registrert lesing
           blir stående på faktisk dato.
-          {nextTaskDate && (
-            <> Neste planlagte økt er {formatDate(nextTaskDate, 'EEEE d. MMMM', 'inline')}.</>
-          )}
         </p>
       )}
 
@@ -142,20 +152,44 @@ export function TodayPage() {
         </section>
       )}
 
-      {!activeSession && allDone && (
-        <section className="completion-message">
+      {showReceipt && (
+        <section className="completion-message reading-receipt" aria-labelledby="receipt-title">
           <span className="completion-mark" aria-hidden="true">
             <Check />
           </span>
           <div>
-            <p className="eyebrow">Dagens lesing</p>
-            <h2>Du er ferdig for i dag.</h2>
-            <p>La det være nok. Den levende tråden er der.</p>
+            <p className="eyebrow">Lest i dag</p>
+            <h2 id="receipt-title">
+              {allDone ? 'Du er ferdig for i dag.' : 'Bokmerket er lagret.'}
+            </h2>
+            <ul className="receipt-lines">
+              {readings.map((s) => {
+                const book = getBook(snapshot, s.bookId);
+                const result = snapshot.taskEvents.find(
+                  (event) => event.sessionId === s.id && event.type === 'completed',
+                );
+                return (
+                  <li key={s.id}>
+                    <strong>{book.shortTitle}</strong>
+                    <span>
+                      <span>{sessionRangeLabel(s, book)}</span> · {formatMinutes(s.activeSeconds)}
+                    </span>
+                    {s.endPosition === book.totalUnits ? (
+                      <small>Boken er ferdiglest</small>
+                    ) : (
+                      result?.status === 'shortCompleted' && (
+                        <small>{statusLabels.shortCompleted}</small>
+                      )
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         </section>
       )}
 
-      {tasks.length > 0 ? (
+      {tasks.length > 0 && !(allDone && showReceipt) ? (
         <section aria-labelledby="today-reading-title" className="today-tasks">
           <div className="section-heading-row">
             <div>
@@ -187,7 +221,7 @@ export function TodayPage() {
             ))}
           </div>
         </section>
-      ) : isFlexDay ? (
+      ) : tasks.length > 0 || (dayOffset < 0 && showNext) ? null : isFlexDay ? (
         <FlexDay
           candidate={flexCandidate}
           onStart={(task) => navigate(`/okt/${task.id}`)}
@@ -200,7 +234,7 @@ export function TodayPage() {
           title={dayOffset < 0 ? 'Planen begynner snart' : 'Ingen økt planlagt i dag'}
           description={
             dayOffset < 0
-              ? `Neste planlagte økt er ${formatDate(nextTaskDate ?? snapshot.plan.currentStartDate, 'EEEE d. MMMM', 'inline')}.`
+              ? 'Du finner den opprinnelige rytmen i planen.'
               : dayOffset > 76
                 ? 'Planperioden er ferdig. Bøkene og refleksjonene dine er fortsatt her.'
                 : 'En fri dag er også en del av rytmen.'
@@ -214,6 +248,8 @@ export function TodayPage() {
           }
         />
       )}
+
+      {showNext && <NextBookmark task={nextTask} first={dayOffset < 0 && !readings.length} />}
 
       {prompts.length > 0 && (
         <section className="reflection-section" aria-labelledby="today-reflection-title">
@@ -243,8 +279,6 @@ export function TodayPage() {
         </aside>
       ))}
 
-      <p className="calm-note">I dag er det nok å gjøre dagens lille økt.</p>
-
       {manualTask && (
         <ManualSessionModal
           key={manualTask.id}
@@ -254,6 +288,32 @@ export function TodayPage() {
       )}
       <MoveTaskModal task={moveTask} onClose={() => setMoveTask(null)} />
     </div>
+  );
+}
+
+function NextBookmark({ task, first }: { task: ReadingTask; first: boolean }) {
+  const { snapshot } = useApp();
+  const book = getBook(snapshot, task.bookId);
+  return (
+    <section
+      className="next-bookmark"
+      aria-label={first ? 'Din første lesestund' : 'Neste lesestund'}
+    >
+      <p className="eyebrow">{first ? 'Din første lesestund' : 'Neste lesestund'}</p>
+      <Link className="next-bookmark__link" to={`/boker/${book.id}`}>
+        <BookCover bookId={book.id} title={book.shortTitle} size="small" decorative />
+        <div>
+          <h2>{book.shortTitle}</h2>
+          <p>{taskLabel(snapshot, task)}</p>
+          <span className="next-bookmark__action">
+            Åpne boken <ArrowRight size={16} aria-hidden="true" />
+          </span>
+        </div>
+      </Link>
+      <p className="next-bookmark__date">
+        Neste planlagte økt er {formatDate(task.scheduledDate, 'EEEE d. MMMM', 'inline')}.
+      </p>
+    </section>
   );
 }
 
@@ -289,21 +349,26 @@ function TodayTaskCard({
         <StatusLabel tone={taskStatusTone(task.status)}>{statusLabels[task.status]}</StatusLabel>
       </div>
       <div className="today-task__body">
-        <h3>{book.shortTitle}</h3>
-        <p className="today-task__range">
-          {task.status === 'shortCompleted' && range.targetUnits === 0 && book.unit === 'page'
-            ? 'Ingen sider registrert'
-            : range.finished
-              ? 'Boken er ferdig'
-              : book.unit === 'day'
-                ? `Dagens tekst · dag ${range.start}`
-                : `Side ${range.start}–${range.end}`}
-        </p>
+        <div className="today-task__book">
+          <BookCover bookId={book.id} title={book.shortTitle} size="small" decorative />
+          <div>
+            <h3>{book.shortTitle}</h3>
+            <p className="today-task__range">
+              {task.status === 'shortCompleted' && range.targetUnits === 0 && book.unit === 'page'
+                ? 'Ingen sider registrert'
+                : range.finished
+                  ? 'Boken er ferdig'
+                  : book.unit === 'day'
+                    ? `Dagens tekst · dag ${range.start}`
+                    : `Side ${range.start}–${range.end}`}
+            </p>
+          </div>
+        </div>
         <div className="today-task__meta">
           <span>
             <BookOpen size={17} aria-hidden="true" /> Bokmerke {position} av {book.totalUnits}
           </span>
-          {snapshot.settings.showTimeEstimates && (
+          {snapshot.settings.showTimeEstimates && !done && (
             <span>
               <Clock3 size={17} aria-hidden="true" /> Omtrent{' '}
               {snapshot.settings.preferredDurationMinutes} min

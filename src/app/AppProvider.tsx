@@ -173,27 +173,13 @@ function AppProviderInner({ children }: { children: ReactNode }) {
       await mutate(() => appRepository.setTimerHidden(sessionId, hidden));
     },
     completeSession: async (sessionId: string, input: CompleteSessionInput) => {
-      const session = snapshot.sessions.find((item) => item.id === sessionId);
-      const book = snapshot.books.find((item) => item.id === session?.bookId);
-      await mutate(() =>
-        appRepository.completeSession(sessionId, {
-          ...input,
-          meditationCompleted: book?.unit === 'day',
-        }),
-      );
+      await mutate(() => appRepository.completeSession(sessionId, input));
     },
     recordManualSession: async (taskId, input) => {
       await mutate(() => appRepository.recordManualSession({ taskId, ...input }));
     },
     editSession: async (sessionId, input) => {
-      const session = snapshot.sessions.find((item) => item.id === sessionId);
-      const book = snapshot.books.find((item) => item.id === session?.bookId);
-      await mutate(() =>
-        appRepository.editSession(sessionId, {
-          ...input,
-          meditationCompleted: book?.unit === 'day',
-        }),
-      );
+      await mutate(() => appRepository.editSession(sessionId, input));
     },
     deleteSession: async (sessionId) => {
       await mutate(() => appRepository.deleteSession(sessionId));

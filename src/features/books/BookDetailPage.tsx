@@ -3,6 +3,7 @@ import { ArrowLeft, Clock3, Edit3, PenLine, Trash2 } from 'lucide-react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
 import type { ReadingSession } from '../../domain/types';
+import { projectDynamicRanges } from '../../domain';
 import { BookCover, Button, Divider, Modal, ProgressBar, StatusLabel } from '../../shared/ui';
 import {
   currentBookmark,
@@ -10,7 +11,8 @@ import {
   formatMinutes,
   formatProgressPercent,
   formatShortDate,
-  projectedTaskRanges,
+  upcomingReading,
+  sessionRangeLabel,
   sessionsForBook,
   statusLabels,
   taskStatusTone,
@@ -45,15 +47,10 @@ export function BookDetailPage() {
       sum + Math.max(0, (session.endPosition ?? session.startPosition) - session.startPosition),
     0,
   );
-  const remaining = snapshot.tasks
-    .filter(
-      (task) =>
-        task.bookId === book.id &&
-        !['completed', 'shortCompleted'].includes(task.status) &&
-        task.scheduledDate >= today,
-    )
-    .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
-  const projections = projectedTaskRanges(snapshot);
+  const remaining = upcomingReading(snapshot, today, book.id);
+  const projections = new Map(
+    projectDynamicRanges(remaining, book, position).map((item) => [item.taskId, item.range]),
+  );
   const prompts = snapshot.reflectionPrompts.filter(
     (prompt) => prompt.bookIds.includes(book.id) && prompt.kind === 'reflection',
   );
@@ -122,13 +119,13 @@ export function BookDetailPage() {
             </dd>
           </div>
           <div>
-            <dt>Forventet fullføring</dt>
+            <dt>Siste planlagte økt</dt>
             <dd>
               {remaining.at(-1)
                 ? formatDate(remaining.at(-1)!.scheduledDate, 'd. MMMM yyyy')
                 : position >= book.totalUnits
                   ? 'Fullført'
-                  : 'Beregnes etter noen økter'}
+                  : 'Ikke planlagt'}
             </dd>
           </div>
         </dl>
@@ -173,13 +170,7 @@ export function BookDetailPage() {
                   <small>{session.note || 'Ingen notis'}</small>
                 </span>
                 <span>
-                  <strong>
-                    {Math.max(
-                      0,
-                      (session.endPosition ?? session.startPosition) - session.startPosition,
-                    )}{' '}
-                    {book.unit === 'day' ? 'tekst' : 'sider'}
-                  </strong>
+                  <strong>{sessionRangeLabel(session, book)}</strong>
                   <small>{formatMinutes(session.activeSeconds)}</small>
                 </span>
               </button>
@@ -350,47 +341,60 @@ function EditSessionModal({
 }) {
   const app = useApp();
   const book = session ? app.snapshot.books.find((item) => item.id === session.bookId) : undefined;
-  const [end, setEnd] = useState(session?.endPosition ?? 0);
-  const [minutes, setMinutes] = useState(
-    Math.max(1, Math.round((session?.activeSeconds ?? 60) / 60)),
-  );
+  const [end, setEnd] = useState('');
+  const [minutes, setMinutes] = useState('');
+  const originalMinutes = Math.round((session?.activeSeconds ?? 0) / 60);
+  const [error, setError] = useState('');
   const [note, setNote] = useState(session?.note ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (session) {
-      setEnd(session.endPosition ?? session.startPosition);
-      setMinutes(Math.max(1, Math.round((session.activeSeconds ?? 60) / 60)));
+      setEnd(String(session.endPosition ?? session.startPosition));
+      setMinutes(String(originalMinutes));
       setNote(session.note ?? '');
+      setError('');
       setConfirmDelete(false);
     }
-  }, [session]);
+  }, [session, originalMinutes]);
   if (!session || !book) return null;
   const save = async () => {
     setSaving(true);
+    setError('');
     try {
       await app.editSession(session.id, {
-        endPosition: end,
-        minutes,
-        note: note.trim() || undefined,
+        endPosition: Number(end),
+        ...(Number(minutes) === originalMinutes ? {} : { minutes: Number(minutes) }),
+        note: note.trim(),
       });
       onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Endringen kunne ikke lagres. Prøv igjen.');
     } finally {
       setSaving(false);
     }
   };
   const remove = async () => {
     setSaving(true);
+    setError('');
     try {
       await app.deleteSession(session.id);
       onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Økten kunne ikke slettes. Prøv igjen.');
     } finally {
       setSaving(false);
     }
   };
   return (
     <Modal open title="Korriger registrering" onClose={onClose}>
-      <div className="modal-form">
+      <form
+        className="modal-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
         <p>
           {formatDate(session.activityDate)} · start {session.startPosition}
         </p>
@@ -401,17 +405,19 @@ function EditSessionModal({
             min={session.startPosition}
             max={book.totalUnits}
             value={end}
-            onChange={(event) => setEnd(Number(event.target.value))}
+            required
+            onChange={(event) => setEnd(event.target.value)}
           />
         </label>
         <label className="field-label">
           Minutter
           <input
             type="number"
-            min="1"
-            max="600"
+            required
+            min="0"
+            max={Math.max(1440, originalMinutes)}
             value={minutes}
-            onChange={(event) => setMinutes(Number(event.target.value))}
+            onChange={(event) => setMinutes(event.target.value)}
           />
         </label>
         <label className="field-label">
@@ -426,7 +432,7 @@ function EditSessionModal({
           >
             <Trash2 aria-hidden="true" /> {confirmDelete ? 'Bekreft sletting' : 'Slett økten'}
           </Button>
-          <Button onClick={() => void save()} loading={saving}>
+          <Button type="submit" loading={saving}>
             Lagre endring
           </Button>
         </div>
@@ -435,7 +441,12 @@ function EditSessionModal({
             Økten og dens bokmerkehendelse fjernes. Senere økter beholdes.
           </p>
         )}
-      </div>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
     </Modal>
   );
 }

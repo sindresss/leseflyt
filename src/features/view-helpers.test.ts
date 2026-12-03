@@ -6,6 +6,7 @@ import {
   formatDate,
   formatProgressPercent,
   projectedTaskRanges,
+  upcomingReading,
 } from './view-helpers';
 
 const NOW = '2026-01-01T10:00:00.000Z';
@@ -25,6 +26,20 @@ function snapshotWith(adjustments: PlanAdjustment[]): AppSnapshot {
     planAdjustments: adjustments,
   };
 }
+
+describe('neste lesestund', () => {
+  it('velger flyttede oppgaver, men verken hoppet over, fortid eller en ferdig bok', () => {
+    const snapshot = snapshotWith([]);
+    const book = snapshot.books.find((b) => b.id === 'transitions')!;
+    const list = snapshot.tasks.filter((t) => t.bookId === book.id);
+    list[0]!.status = 'partial';
+    list[1]!.status = 'skipped';
+    list[2]!.status = 'moved';
+    expect(upcomingReading(snapshot, list[1]!.scheduledDate, book.id)[0]?.id).toBe(list[2]!.id);
+    book.initialPosition = book.totalUnits;
+    expect(upcomingReading(snapshot, list[0]!.scheduledDate, book.id)).toEqual([]);
+  });
+});
 
 describe('fleksdato i gjeldende plan', () => {
   it('flytter også fleksdagen når alle tidligere oppgaver i uken er fullført', () => {

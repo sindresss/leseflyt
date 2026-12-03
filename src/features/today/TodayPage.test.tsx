@@ -19,7 +19,12 @@ describe('I dag', () => {
 
     expect(screen.getByText('Neste planlagte økt er tirsdag 31. mars.')).toBeVisible();
     expect(screen.queryByText(/er Tirsdag/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Se første uke/ })).toBeVisible();
+    expect(
+      within(screen.getByRole('region', { name: 'Din første lesestund' })).getByRole('link', {
+        name: /Transitions/,
+      }),
+    ).toHaveAttribute('href', '/boker/transitions');
+    expect(screen.queryByText(/gjøre dagens lille økt/)).not.toBeInTheDocument();
   });
 
   it('viser én dynamisk oppgave med én hovedhandling', () => {
@@ -66,7 +71,12 @@ describe('I dag', () => {
     renderWithApp(<TodayPage />, makeApp(snapshot));
 
     expect(screen.getByText('Side 1–18')).toBeVisible();
-    expect(screen.queryByText('Side 19–36')).not.toBeInTheDocument();
+    const receipt = screen.getByRole('region', { name: 'Du er ferdig for i dag.' });
+    expect(within(receipt).getByText(/10 min/)).toBeVisible();
+    expect(within(receipt).queryByText('Side 19–36')).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Neste lesestund' })).getByText('Side 19–36'),
+    ).toBeVisible();
   });
 
   it('viser at en tidsbasert kort økt ikke registrerte sider', () => {

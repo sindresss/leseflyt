@@ -9,6 +9,7 @@ import {
   formatShortDate,
   orderedBooks,
   sessionsForBook,
+  upcomingReading,
 } from '../view-helpers';
 
 export function BooksPage() {
@@ -26,14 +27,7 @@ export function BooksPage() {
           const percentLabel = formatProgressPercent(position, book.totalUnits);
           const sessions = sessionsForBook(snapshot, book.id);
           const minutes = sessions.reduce((sum, session) => sum + (session.activeSeconds ?? 0), 0);
-          const nextTask = snapshot.tasks
-            .filter(
-              (task) =>
-                task.bookId === book.id &&
-                task.scheduledDate >= today &&
-                ['notStarted', 'partial'].includes(task.status),
-            )
-            .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate))[0];
+          const nextTask = upcomingReading(snapshot, today, book.id)[0];
           return (
             <Link
               to={`/boker/${book.id}`}

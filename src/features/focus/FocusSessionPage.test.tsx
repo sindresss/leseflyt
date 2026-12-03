@@ -8,7 +8,7 @@ import { FocusSessionPage } from './FocusSessionPage';
 
 function openFocus(patch: Partial<ReadingSession> = {}, openOtherTask = false) {
   const app = makeApp();
-  const task = app.snapshot.tasks.find((item) => item.bookId === 'transitions')!;
+  const task = app.snapshot.tasks.find((item) => item.bookId === (patch.bookId ?? 'transitions'))!;
   const session: ReadingSession = {
     id: 'session:focus',
     taskId: task.id,
@@ -37,6 +37,22 @@ function openFocus(patch: Partial<ReadingSession> = {}, openOtherTask = false) {
 }
 
 describe('aktiv leseøkt', () => {
+  it.each([false, true])(
+    'flytter bare Meditations-bokmerket når teksten er lest (%s)',
+    async (read) => {
+      const user = userEvent.setup();
+      const app = openFocus({ bookId: 'meditations', startPosition: 3 });
+      await user.click(screen.getByRole('button', { name: 'Avslutt økt' }));
+      const textRead = screen.getByRole('checkbox', { name: /Jeg leste dagens tekst/ });
+      expect(textRead).not.toBeChecked();
+      if (read) await user.click(textRead);
+      await user.click(screen.getByRole('button', { name: 'Lagre økten' }));
+      expect(app.completeSession).toHaveBeenCalledWith(
+        'session:focus',
+        expect.objectContaining({ endPosition: read ? 4 : 3 }),
+      );
+    },
+  );
   it('viser de gjenværende sidene som mål fra øktens faktiske start', () => {
     openFocus();
     expect(screen.getByRole('heading', { name: 'Fra side 221' })).toBeVisible();

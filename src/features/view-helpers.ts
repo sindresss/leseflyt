@@ -4,6 +4,7 @@ import { parseISO } from 'date-fns/parseISO';
 import {
   addDays as addLocalDays,
   currentBookmark as calculateCurrentBookmark,
+  compareTasks,
   differenceInCalendarDays,
   dynamicRange as calculateDynamicRange,
   projectDynamicRanges,
@@ -111,6 +112,38 @@ export function dynamicRange(snapshot: AppSnapshot, task: ReadingTask): DynamicR
   const book = snapshot.books.find((item) => item.id === task.bookId);
   if (!book) return { start: 0, end: 0, targetUnits: 0, finished: true };
   return calculateDynamicRange(task, book, currentBookmark(snapshot, task.bookId));
+}
+
+/** Upcoming reading, not historical template rows or work a finished book no longer needs. */
+export function upcomingReading(
+  snapshot: AppSnapshot,
+  from: string,
+  bookId?: BookId,
+): ReadingTask[] {
+  const unfinished = new Set(
+    snapshot.books
+      .filter(
+        (book) =>
+          (!bookId || book.id === bookId) && currentBookmark(snapshot, book.id) < book.totalUnits,
+      )
+      .map((book) => book.id),
+  );
+  return snapshot.tasks
+    .filter(
+      (task) =>
+        unfinished.has(task.bookId) &&
+        task.scheduledDate >= from &&
+        ['notStarted', 'partial', 'moved', 'inProgress'].includes(task.status),
+    )
+    .sort(compareTasks);
+}
+
+export function sessionRangeLabel(session: ReadingSession, book: Book): string {
+  const start = session.startPosition + 1;
+  const end = session.endPosition ?? session.startPosition;
+  if (end < start) return book.unit === 'day' ? 'Ingen tekst registrert' : 'Ingen sider registrert';
+  const unit = book.unit === 'day' ? 'Dag' : 'Side';
+  return start === end ? `${unit} ${end}` : `${unit} ${start}–${end}`;
 }
 
 export function taskDisplayRange(snapshot: AppSnapshot, task: ReadingTask): DynamicRange {

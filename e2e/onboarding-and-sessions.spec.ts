@@ -54,9 +54,12 @@ test.describe('onboarding og leseøkter', () => {
 
     await expect(page).toHaveURL(/#\/i-dag$/);
     await expect(page.getByRole('heading', { name: 'Du er ferdig for i dag.' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Dagens økt' })).toBeVisible();
-    await expect(page.getByText('Side 1–18')).toBeVisible();
-    await expect(page.getByText('Side 19–36')).toBeHidden();
+    const receipt = page.getByRole('region', { name: 'Du er ferdig for i dag.' });
+    await expect(receipt.getByText('Side 1–18')).toBeVisible();
+    await expect(receipt.getByText('Side 19–36')).toBeHidden();
+    await expect(
+      page.getByRole('region', { name: 'Neste lesestund' }).getByText('Side 19–36'),
+    ).toBeVisible();
     await page.goto('/#/boker/transitions');
     await expect(page.getByRole('heading', { name: '18 av 224 sider' })).toBeVisible();
     await expect(page.getByText('Første rolige økt')).toBeVisible();
@@ -79,6 +82,11 @@ test.describe('onboarding og leseøkter', () => {
 
     await expect(page).toHaveURL(/#\/i-dag$/);
     await expect(page.getByText('Kort økt gjennomført', { exact: true })).toBeVisible();
-    await expect(page.getByText('Bokmerke 5 av 224')).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Du er ferdig for i dag.' }).getByText('Side 1–5'),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Neste lesestund' }).getByText('Side 6–23'),
+    ).toBeVisible();
   });
 });
