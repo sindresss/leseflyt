@@ -3850,6 +3850,15 @@ p {
   gap: var(--space-5);
 }
 
+.settings-fields {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .settings-save-row {
   display: flex;
   flex-wrap: wrap;

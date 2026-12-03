@@ -19,39 +19,15 @@ import { useApp } from '../../app/AppContext';
 import type { ThemePreference } from '../../domain/types';
 import { Button, Divider, Modal, PageHeader } from '../../shared/ui';
 import { currentBookmark, formatDate, orderedBooks } from '../view-helpers';
+import { SettingsForm } from './SettingsForm';
 
 export function SettingsPage() {
   const app = useApp();
   const { snapshot } = app;
-  const [name, setName] = useState(snapshot.settings.name);
-  const [timeZone, setTimeZone] = useState(snapshot.settings.timeZone);
-  const [eveningTime, setEveningTime] = useState(snapshot.settings.preferredEveningTime);
-  const [morningTime, setMorningTime] = useState(snapshot.settings.preferredMorningTime);
-  const [duration, setDuration] = useState(snapshot.settings.preferredDurationMinutes);
-  const [saved, setSaved] = useState(false);
+  const { settings } = snapshot;
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const timeZones = getSupportedTimeZones(timeZone);
-
-  useEffect(() => {
-    setName(snapshot.settings.name);
-    setTimeZone(snapshot.settings.timeZone);
-    setEveningTime(snapshot.settings.preferredEveningTime);
-    setMorningTime(snapshot.settings.preferredMorningTime);
-    setDuration(snapshot.settings.preferredDurationMinutes);
-  }, [snapshot.settings]);
-
-  const saveProfile = async () => {
-    await app.updateSettings({
-      name: name.trim(),
-      timeZone,
-      preferredEveningTime: eveningTime,
-      preferredMorningTime: morningTime,
-      preferredDurationMinutes: duration,
-    });
-    setSaved(true);
-    window.setTimeout(() => setSaved(false), 1800);
-  };
+  const timeZones = getSupportedTimeZones(settings.timeZone);
 
   const setTheme = (theme: ThemePreference) => void app.updateSettings({ theme });
 
@@ -64,97 +40,117 @@ export function SettingsPage() {
       />
 
       <SettingsSection eyebrow="Profil" title="Om deg og planen">
-        <div className="settings-form-grid">
-          <label className="field-label">
-            Navn
-            <input value={name} onChange={(event) => setName(event.target.value)} />
-          </label>
-          <label className="field-label">
-            Språk
-            <input value="Norsk bokmål" disabled />
-          </label>
-          <label className="field-label">
-            Tidssone
-            <select value={timeZone} onChange={(event) => setTimeZone(event.target.value)}>
-              {timeZones.map((zone) => (
-                <option value={zone} key={zone}>
-                  {zone.replaceAll('_', ' ')}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field-label">
-            Uken starter
-            <select
-              value={snapshot.settings.weekStartsOn}
-              onChange={(event) =>
-                void app.updateSettings({ weekStartsOn: Number(event.target.value) as 0 | 1 })
-              }
-            >
-              <option value="1">Mandag</option>
-              <option value="0">Søndag</option>
-            </select>
-          </label>
-        </div>
-        <div className="settings-save-row">
-          <span role="status">{saved ? 'Endringene er lagret' : ''}</span>
-          <Button onClick={() => void saveProfile()} disabled={!name.trim()}>
-            Lagre profil
-          </Button>
-        </div>
+        <SettingsForm
+          label="Lagre profil"
+          success="Endringene er lagret"
+          onSave={(data) =>
+            app.updateSettings({
+              name: String(data.get('name')).trim(),
+              timeZone: String(data.get('timeZone')),
+              weekStartsOn: data.get('weekStartsOn') === '0' ? 0 : 1,
+            })
+          }
+        >
+          <div className="settings-form-grid">
+            <label className="field-label">
+              Navn
+              <input name="name" key={settings.name} defaultValue={settings.name} maxLength={100} />
+            </label>
+            <label className="field-label">
+              Språk
+              <input value="Norsk bokmål" disabled />
+            </label>
+            <label className="field-label">
+              Tidssone
+              <select name="timeZone" key={settings.timeZone} defaultValue={settings.timeZone}>
+                {timeZones.map((zone) => (
+                  <option value={zone} key={zone}>
+                    {zone.replaceAll('_', ' ')}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field-label">
+              Uken starter
+              <select
+                name="weekStartsOn"
+                key={settings.weekStartsOn}
+                defaultValue={settings.weekStartsOn}
+              >
+                <option value="1">Mandag</option>
+                <option value="0">Søndag</option>
+              </select>
+            </label>
+          </div>
+        </SettingsForm>
       </SettingsSection>
 
       <SettingsSection eyebrow="Lesetider" title="Når du helst leser">
-        <div className="settings-form-grid">
-          <label className="field-label">
-            Vanlig kveldsøkt
-            <input
-              type="time"
-              value={eveningTime}
-              onChange={(event) => setEveningTime(event.target.value)}
-            />
-          </label>
-          <label className="field-label">
-            Meditations om morgenen
-            <input
-              type="time"
-              value={morningTime}
-              onChange={(event) => setMorningTime(event.target.value)}
-            />
-          </label>
-          <label className="field-label">
-            Foretrukket varighet
-            <span className="field-with-suffix">
+        <SettingsForm
+          label="Lagre lesetider"
+          success="Lesetidene er lagret"
+          onSave={(data) =>
+            app.updateSettings({
+              preferredEveningTime: String(data.get('eveningTime')),
+              preferredMorningTime: String(data.get('morningTime')),
+              preferredDurationMinutes: Number(data.get('duration')),
+              showTimeEstimates: data.has('showTimeEstimates'),
+            })
+          }
+        >
+          <div className="settings-form-grid">
+            <label className="field-label">
+              Vanlig kveldsøkt
               <input
-                type="number"
-                min="5"
-                max="180"
-                value={duration}
-                onChange={(event) => setDuration(Number(event.target.value))}
+                type="time"
+                name="eveningTime"
+                key={settings.preferredEveningTime}
+                defaultValue={settings.preferredEveningTime}
+                required
               />
-              <span>minutter</span>
-            </span>
-          </label>
-        </div>
-        <div className="switch-row">
-          <label htmlFor="show-time-estimates">
-            <strong>Vis tidsestimater</strong>
-            <small>Vis omtrent tid på dagens oppgaver.</small>
-          </label>
-          <input
-            id="show-time-estimates"
-            type="checkbox"
-            role="switch"
-            checked={snapshot.settings.showTimeEstimates}
-            onChange={(event) =>
-              void app.updateSettings({ showTimeEstimates: event.target.checked })
-            }
-          />
-        </div>
-        <div className="settings-save-row">
-          <span />
-          <Button onClick={() => void saveProfile()}>Lagre lesetider</Button>
-        </div>
+            </label>
+            <label className="field-label">
+              Meditations om morgenen
+              <input
+                type="time"
+                name="morningTime"
+                key={settings.preferredMorningTime}
+                defaultValue={settings.preferredMorningTime}
+                required
+              />
+            </label>
+            <label className="field-label">
+              Foretrukket varighet
+              <span className="field-with-suffix">
+                <input
+                  type="number"
+                  min="5"
+                  max="180"
+                  name="duration"
+                  step="1"
+                  key={settings.preferredDurationMinutes}
+                  defaultValue={settings.preferredDurationMinutes}
+                  required
+                />
+                <span>minutter</span>
+              </span>
+            </label>
+          </div>
+          <div className="switch-row">
+            <label htmlFor="show-time-estimates">
+              <strong>Vis tidsestimater</strong>
+              <small>Vis omtrent tid på dagens oppgaver.</small>
+            </label>
+            <input
+              id="show-time-estimates"
+              type="checkbox"
+              role="switch"
+              name="showTimeEstimates"
+              key={String(settings.showTimeEstimates)}
+              defaultChecked={settings.showTimeEstimates}
+            />
+          </div>
+        </SettingsForm>
       </SettingsSection>
 
       <SettingsSection eyebrow="Utseende" title="Lys og ro">
