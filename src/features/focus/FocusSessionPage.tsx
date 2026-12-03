@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, Clock3, Eye, EyeOff, Pause, Play, Square } from 'lucide-react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
+import { dynamicRange as rangeFromBookmark } from '../../domain/progress';
 import type { SessionMode } from '../../domain/types';
 import { Button, Modal, ProgressBar } from '../../shared/ui';
 import { activeDurationSeconds, dynamicRange, getBook } from '../view-helpers';
@@ -49,9 +50,13 @@ export function FocusSessionPage() {
     return (
       <main className="focus-shell focus-shell--choice" id="main-content">
         <div className="focus-choice">
-          <p className="eyebrow">En annen økt er allerede i gang</p>
+          <p className="eyebrow">
+            {otherSession.state === 'paused'
+              ? 'En annen økt er satt på pause'
+              : 'En annen økt er i gang'}
+          </p>
           <h1 tabIndex={-1}>{getBook(snapshot, otherSession.bookId).shortTitle}</h1>
-          <p>Fullfør eller sett den på pause før du starter en ny.</p>
+          <p>Avslutt den åpne økten før du starter en ny.</p>
           <Button onClick={() => navigate(`/okt/${otherSession.taskId}`)}>Gå til økten</Button>
           <Link to="/i-dag" className="text-link">
             Tilbake til I dag
@@ -150,6 +155,7 @@ function ActiveSession({
 
   if (!session || !task) return <Navigate to="/i-dag" replace />;
   const book = getBook(snapshot, task.bookId);
+  const range = rangeFromBookmark(task, book, session.startPosition);
   const elapsed = activeDurationSeconds(session, tick);
   const targetSeconds =
     (session.mode === 'short' ? 8 : snapshot.settings.preferredDurationMinutes) * 60;
@@ -187,36 +193,38 @@ function ActiveSession({
         <div>
           <p className="eyebrow">{book.shortTitle}</p>
           <h1 tabIndex={-1}>
-            {book.unit === 'day'
-              ? `Dag ${Math.min(book.totalUnits, session.startPosition + 1)}`
-              : `Fra side ${session.startPosition + 1}`}
+            {book.unit === 'day' ? `Dag ${range.start}` : `Fra side ${range.start}`}
           </h1>
           <p className="focus-goal">
             {book.unit === 'day'
               ? 'Les dagens tekst i ditt eget tempo.'
-              : `Dagens rolige mål er ${task.targetUnits} sider.`}
+              : `Dagens mål er ${range.targetUnits} ${range.targetUnits === 1 ? 'side' : 'sider'}.`}
           </p>
         </div>
-        <div className="focus-clock" aria-label={`${Math.floor(elapsed / 60)} minutter lest`}>
+        <div className="focus-clock">
           {session.timerHidden ? (
             <span className="focus-clock__hidden">
               Økten {session.state === 'paused' ? 'er satt på pause' : 'pågår'}
             </span>
           ) : (
-            <time>{display}</time>
+            <time aria-label={`${Math.floor(elapsed / 60)} minutter lest`}>{display}</time>
           )}
-          <ProgressBar
-            value={Math.min(100, (elapsed / targetSeconds) * 100)}
-            label="Tid mot øktmål"
-            hideValue
-          />
-          <small>
-            {reached
-              ? 'Du har nådd ønsket tid. Fortsett bare hvis du vil.'
-              : session.mode === 'short'
-                ? 'Fem sider teller også.'
-                : `Rolig mål: ${Math.round(targetSeconds / 60)} minutter`}
-          </small>
+          {!session.timerHidden && session.mode !== 'untimed' && (
+            <>
+              <ProgressBar
+                value={Math.min(100, (elapsed / targetSeconds) * 100)}
+                label="Tid mot øktmål"
+                hideValue
+              />
+              <small>
+                {reached
+                  ? 'Du har nådd ønsket tid. Fortsett bare hvis du vil.'
+                  : session.mode === 'short'
+                    ? 'Fem sider teller også.'
+                    : `Rolig mål: ${Math.round(targetSeconds / 60)} minutter`}
+              </small>
+            </>
+          )}
         </div>
         <div className="focus-controls">
           <Button
