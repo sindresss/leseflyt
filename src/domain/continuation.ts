@@ -1,4 +1,4 @@
-import { addDays, compareLocalDates, differenceInCalendarDays } from './dates';
+import { addDays, compareLocalDates, differenceInCalendarDays, maxLocalDate } from './dates';
 import { isTerminalTaskStatus } from './progress';
 import { CANONICAL_PLAN_TEMPLATE } from './template';
 import type { Book, Instant, LocalDate, PlanInstance, ReadingTask } from './types';
@@ -82,11 +82,11 @@ export function generateContinuationTasks(input: ContinuationInput): ReadingTask
     .filter((sequence): sequence is number => sequence !== undefined);
   let sequence = Math.max(0, ...existingSequences) + 1;
   const timeSlot = lastStandard.timeSlot;
-  const planEndDate = addDays(plan.originalStartDate, CANONICAL_PLAN_TEMPLATE.durationDays - 1);
+  const planEndDate = addDays(plan.currentStartDate, CANONICAL_PLAN_TEMPLATE.durationDays - 1);
   const cadenceWeekdays = new Set(standardTasks.map((task) => task.dayIndex % 7));
   const occupiedTasks = [...tasks];
   const generated: ReadingTask[] = [];
-  let cursor = addDays(asOfDate, 1);
+  let cursor = maxLocalDate(addDays(asOfDate, 1), plan.currentStartDate);
   let plannedCursor = Math.max(0, input.bookmark) + pendingCapacity;
   let attempts = 0;
 
@@ -95,13 +95,12 @@ export function generateContinuationTasks(input: ContinuationInput): ReadingTask
     if (attempts > 2_000) {
       throw new Error('Fant ingen ledig dato for fortsettelsesoppgaver.');
     }
-    const dayIndex = differenceInCalendarDays(cursor, plan.originalStartDate);
+    const dayIndex = differenceInCalendarDays(cursor, plan.currentStartDate);
     const withinPlan = compareLocalDates(cursor, planEndDate) <= 0;
-    const followsCadence = cadenceWeekdays.has(((dayIndex % 7) + 7) % 7);
+    const followsCadence = cadenceWeekdays.has(dayIndex % 7);
     const available = !taskOccupiesDate(cursor, timeSlot, book, books, occupiedTasks);
 
-    // Inside the original plan every genuinely page-free day is useful. After
-    // day 77 we return to the book's original weekday cadence.
+    // After day 77, use the book's reading days relative to the current day 1.
     if (available && (withinPlan || followsCadence)) {
       const targetUnits = Math.min(normalTarget, unitsToSchedule);
       const task: ReadingTask = {
@@ -111,7 +110,7 @@ export function generateContinuationTasks(input: ContinuationInput): ReadingTask
         phase: lastStandard.phase,
         week: Math.floor(dayIndex / 7) + 1,
         dayIndex,
-        originalDate: cursor,
+        originalDate: addDays(plan.originalStartDate, dayIndex),
         scheduledDate: cursor,
         targetUnits,
         plannedStart: plannedCursor + 1,

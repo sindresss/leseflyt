@@ -381,6 +381,58 @@ describe('DexieAppRepository', () => {
     ).toBe(task.scheduledDate);
   });
 
+  it('bevarer fortsettelsesoppgaver og backup ved gjentatt endring av planstart', async () => {
+    const originalStart = '2026-08-10';
+    const newStart = '2026-05-06';
+    await repository.initialize({ planStartDate: originalStart, now: '2026-05-01T09:00:00.000Z' });
+    async function changeStart(date: string, now: string) {
+      const snapshot = await repository.getSnapshot();
+      const preview = previewPlanStartDateChange(
+        snapshot.tasks,
+        snapshot.reflectionPrompts,
+        snapshot.reflectionEntries,
+        snapshot.plan,
+        date,
+      );
+      return repository.applyDateChanges(preview, { now });
+    }
+    await changeStart(newStart, '2026-05-01T10:00:00.000Z');
+    await repository.correctBookmark('transitions', 200, '2026-05-26T12:00:00.000Z');
+    const backup = await repository.createBackup('2026-05-26T12:01:00.000Z');
+    const generated = backup.tasks.filter((task) => task.kind === 'continuation');
+    expect(generated.map((task) => task.dayIndex)).toEqual([25, 32]);
+    for (const task of generated) {
+      expect(task.scheduledDate).toBe(addDays(newStart, task.dayIndex));
+      expect(task.originalDate).toBe(addDays(originalStart, task.dayIndex));
+    }
+
+    const legacy = structuredClone(backup);
+    for (const task of legacy.tasks.filter((item) => item.kind === 'continuation')) {
+      task.scheduledDate = task.originalDate;
+    }
+    expect(repository.parseBackup(JSON.stringify(legacy)).payload.tasks).toEqual(legacy.tasks);
+    legacy.tasks.find((task) => task.kind === 'continuation')!.scheduledDate = '2026-05-02';
+    expect(() => repository.parseBackup(JSON.stringify(legacy))).toThrow(BackupValidationError);
+
+    const secondStart = '2026-06-17';
+    const adjustment = await changeStart(secondStart, '2026-05-27T12:00:00.000Z');
+    const shifted = await repository.createBackup('2026-05-27T12:01:00.000Z');
+    for (const task of generated) {
+      expect(shifted.tasks.find((item) => item.id === task.id)).toMatchObject({
+        dayIndex: task.dayIndex,
+        originalDate: task.originalDate,
+        scheduledDate: addDays(secondStart, task.dayIndex),
+      });
+    }
+    await repository.undoAdjustment(adjustment.id, '2026-05-27T12:02:00.000Z');
+    const restored = await repository.createBackup('2026-05-27T12:03:00.000Z');
+    expect(
+      restored.tasks
+        .filter((task) => task.kind === 'continuation')
+        .map((task) => task.scheduledDate),
+    ).toEqual(generated.map((task) => task.scheduledDate));
+  });
+
   it('flytter hele planen etter en prøveøkt, bevarer historikk og tåler gjentakelse, refresh og angre', async () => {
     await repository.initialize({ planStartDate: '2026-08-10', now: INITIAL_NOW });
     const initial = await repository.getSnapshot();

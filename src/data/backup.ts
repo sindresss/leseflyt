@@ -140,55 +140,63 @@ function assertCanonicalPlan(payload: BackupPayload): void {
 }
 
 function assertAdjustmentHistory(payload: BackupPayload): void {
-  const taskDates = new Map(payload.tasks.map((task) => [task.id, task.originalDate]));
+  // Replay backwards to recover each task's first scheduled date. A continuation
+  // can have been created after a change of plan start.
+  const taskDates = new Map(payload.tasks.map((task) => [task.id, task.scheduledDate]));
   const promptDates = new Map(
-    payload.reflectionPrompts.map((prompt) => [prompt.id, prompt.originalDate]),
+    payload.reflectionPrompts.map((prompt) => [prompt.id, prompt.scheduledDate]),
   );
-  let planStartDate = payload.plan.originalStartDate;
+  let planStartDate = payload.plan.currentStartDate;
   const adjustments = [...payload.planAdjustments].sort(
     (left, right) =>
-      left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id),
+      right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id),
   );
 
   for (const adjustment of adjustments) {
     for (const change of adjustment.taskChanges) {
-      if (change.fromDate === change.toDate || taskDates.get(change.taskId) !== change.fromDate) {
+      if (change.fromDate === change.toDate || taskDates.get(change.taskId) !== change.toDate) {
         throw new BackupValidationError('Planjusteringshistorikken har et ugyldig oppgaveforløp', [
           adjustment.id,
           change.taskId,
         ]);
       }
-      taskDates.set(change.taskId, change.toDate);
+      taskDates.set(change.taskId, change.fromDate);
     }
     for (const change of adjustment.promptChanges) {
-      if (
-        change.fromDate === change.toDate ||
-        promptDates.get(change.promptId) !== change.fromDate
-      ) {
+      if (change.fromDate === change.toDate || promptDates.get(change.promptId) !== change.toDate) {
         throw new BackupValidationError('Planjusteringshistorikken har et ugyldig promptforløp', [
           adjustment.id,
           change.promptId,
         ]);
       }
-      promptDates.set(change.promptId, change.toDate);
+      promptDates.set(change.promptId, change.fromDate);
     }
     if (adjustment.planStartDateBefore !== undefined) {
-      if (adjustment.planStartDateBefore !== planStartDate || !adjustment.planStartDateAfter) {
+      if (adjustment.planStartDateAfter !== planStartDate) {
         throw new BackupValidationError('Planjusteringshistorikken har ugyldig planstart', [
           adjustment.id,
         ]);
       }
-      planStartDate = adjustment.planStartDateAfter;
+      planStartDate = adjustment.planStartDateBefore;
     }
   }
 
   if (
-    payload.tasks.some((task) => taskDates.get(task.id) !== task.scheduledDate) ||
+    payload.tasks.some((task) => {
+      const initialDate = taskDates.get(task.id);
+      // Standard tasks and legacy continuations were created on their original date.
+      if (initialDate === task.originalDate) return false;
+      if (task.kind !== 'continuation') return true;
+      const creationStart =
+        adjustments.find(
+          (adjustment) => adjustment.planStartDateAfter && adjustment.createdAt <= task.createdAt,
+        )?.planStartDateAfter ?? payload.plan.originalStartDate;
+      return initialDate !== addDays(creationStart, task.dayIndex);
+    }) ||
     payload.reflectionPrompts.some(
-      (prompt) => promptDates.get(prompt.id) !== prompt.scheduledDate,
+      (prompt) => promptDates.get(prompt.id) !== prompt.originalDate,
     ) ||
-    planStartDate !== payload.settings.planStartDate ||
-    planStartDate !== payload.plan.currentStartDate
+    planStartDate !== payload.plan.originalStartDate
   ) {
     throw new BackupValidationError('Gjeldende plan samsvarer ikke med justeringshistorikken');
   }

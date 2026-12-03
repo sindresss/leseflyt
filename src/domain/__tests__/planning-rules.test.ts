@@ -244,6 +244,32 @@ describe('skånsom omplanlegging', () => {
 });
 
 describe('fortsettelsesoppgaver', () => {
+  it('følger bokas ukerytme etter dag 77 fra flyttet dag 1', () => {
+    const generated = generatePlan('2026-01-05', NOW);
+    const books = createSeedBooks(NOW);
+    const book = books.find((item) => item.id === 'transitions')!;
+    const plan = { ...generated.plan, currentStartDate: '2026-03-04' };
+    const tasks = generated.tasks.map((task) => ({
+      ...task,
+      scheduledDate: addDays(plan.currentStartDate, task.dayIndex),
+    }));
+    const continuations = generateContinuationTasks({
+      plan,
+      tasks,
+      book,
+      books,
+      bookmark: 200,
+      asOfDate: addDays(plan.currentStartDate, 78),
+      now: NOW,
+    });
+    // Offsets 79 and 81 are outside this book's cadence (plan days 2 and 4 modulo 7).
+    expect(continuations.map((task) => task.dayIndex)).toEqual([80, 83]);
+    expect(continuations.map((task) => task.scheduledDate)).toEqual([
+      addDays(plan.currentStartDate, 80),
+      addDays(plan.currentStartDate, 83),
+    ]);
+  });
+
   it('bruker ledige dager, siste normale mål og genereres idempotent', () => {
     const generated = generatePlan('2026-01-05', NOW);
     const books = createSeedBooks(NOW);
