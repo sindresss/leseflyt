@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -7,6 +7,8 @@ import {
   Clock3,
   Feather,
   MoreHorizontal,
+  Moon,
+  Sunrise,
   MoveRight,
   PenLine,
 } from 'lucide-react';
@@ -24,6 +26,7 @@ import {
   EmptyState,
   Modal,
   PageHeader,
+  ProgressBar,
   StatusLabel,
 } from '../../shared/ui';
 import {
@@ -32,6 +35,7 @@ import {
   flexDateForWeek,
   formatDate,
   formatMinutes,
+  formatProgressPercent,
   getGreeting,
   getBook,
   statusLabels,
@@ -221,20 +225,9 @@ export function TodayPage() {
 
       {tasks.length > 0 && !(allDone && showReceipt) ? (
         <section aria-labelledby="today-reading-title" className="today-tasks">
-          <div className="section-heading-row">
-            <div>
-              <p className="eyebrow">{tasks.length === 2 ? 'Dagens to økter' : 'Dagens lesing'}</p>
-              <h2 id="today-reading-title">
-                {allDone ||
-                tasks.every((task) => task.status === 'skipped' || isRhythmComplete(task.status))
-                  ? tasks.length === 2
-                    ? 'Dagens økter'
-                    : 'Dagens økt'
-                  : 'Fortsett der du faktisk er'}
-              </h2>
-            </div>
-            <BookOpen aria-hidden="true" />
-          </div>
+          <h2 id="today-reading-title" className="reading-section-title">
+            {tasks.length === 2 ? 'Dagens to økter' : 'Dagens lesing'}
+          </h2>
           <div className="task-card-group">
             {tasks.map((task) => (
               <TodayTaskCard
@@ -392,18 +385,35 @@ function TodayTaskCard({
   const range = taskDisplayRange(snapshot, task);
   const position = currentBookmark(snapshot, task.bookId);
   const done = isRhythmComplete(task.status) || task.status === 'skipped' || range.finished;
+  const SlotIcon = task.timeSlot === 'morning' ? Sunrise : Moon;
+  const [moreOpen, setMoreOpen] = useState(false);
+  const actionsId = useId();
 
   return (
     <article className={`today-task today-task--${task.timeSlot}`}>
       <div className="today-task__topline">
-        <span>{task.timeSlot === 'morning' ? 'Morgen' : 'Kveld'}</span>
-        <StatusLabel tone={taskStatusTone(task.status)}>{statusLabels[task.status]}</StatusLabel>
+        <span className="reading-slot">
+          <SlotIcon aria-hidden="true" />
+          {task.timeSlot === 'morning' ? 'Morgen' : 'Kveld'}
+        </span>
+        {snapshot.settings.showTimeEstimates && !done && (
+          <span className="reading-duration">
+            Omtrent {snapshot.settings.preferredDurationMinutes} min
+          </span>
+        )}
+        {task.status !== 'notStarted' && (
+          <StatusLabel tone={taskStatusTone(task.status)}>{statusLabels[task.status]}</StatusLabel>
+        )}
+        {task.status === 'notStarted' && (
+          <span className="visually-hidden">{statusLabels[task.status]}</span>
+        )}
       </div>
       <div className="today-task__body">
         <div className="today-task__book">
           <BookCover bookId={book.id} title={book.shortTitle} size="small" decorative />
           <div>
             <h3>{book.shortTitle}</h3>
+            <p className="reading-byline">{book.authors.join(' og ')}</p>
             <p className="today-task__range">
               {task.status === 'shortCompleted' && range.targetUnits === 0 && book.unit === 'page'
                 ? 'Ingen sider registrert'
@@ -415,42 +425,43 @@ function TodayTaskCard({
             </p>
           </div>
         </div>
-        <div className="today-task__meta">
-          <span>
-            <BookOpen size={17} aria-hidden="true" /> Bokmerke {position} av {book.totalUnits}
-          </span>
-          {snapshot.settings.showTimeEstimates && !done && (
-            <span>
-              <Clock3 size={17} aria-hidden="true" /> Omtrent{' '}
-              {snapshot.settings.preferredDurationMinutes} min
-            </span>
-          )}
-        </div>
+        <ProgressBar
+          label={`Bokmerke ${position} av ${book.totalUnits}`}
+          value={position}
+          max={book.totalUnits}
+          valueLabel={formatProgressPercent(position, book.totalUnits)}
+          showValue
+          size="small"
+        />
       </div>
       {!done && !sessionOpen && (
         <div className="today-task__actions">
-          <Button size="large" onClick={onStart}>
-            Start leseøkt <ArrowRight size={18} aria-hidden="true" />
+          <Button size="large" onClick={onStart} leadingIcon={<BookOpen aria-hidden="true" />}>
+            Start leseøkt
           </Button>
-          <details className="more-actions">
-            <summary>
-              <MoreHorizontal aria-hidden="true" /> Flere valg
-            </summary>
-            <div className="more-actions__menu">
-              <button type="button" onClick={onManual}>
-                <PenLine aria-hidden="true" /> Registrer uten timer
-              </button>
-              <button type="button" onClick={onShort}>
-                <Clock3 aria-hidden="true" /> Kort økt · 8 minutter
-              </button>
-              <button type="button" onClick={onMove}>
-                <MoveRight aria-hidden="true" /> Flytt økten
-              </button>
-              <button type="button" onClick={onSkip} disabled={busy}>
-                <CalendarClock aria-hidden="true" /> Hopp over i dag
-              </button>
-            </div>
-          </details>
+          <button
+            type="button"
+            className="reading-more"
+            aria-expanded={moreOpen}
+            aria-controls={actionsId}
+            onClick={() => setMoreOpen((open) => !open)}
+          >
+            <MoreHorizontal aria-hidden="true" /> Flere valg
+          </button>
+          <div id={actionsId} hidden={!moreOpen} className="reading-choices">
+            <button type="button" onClick={onManual}>
+              <PenLine aria-hidden="true" /> Registrer uten timer
+            </button>
+            <button type="button" onClick={onShort}>
+              <Clock3 aria-hidden="true" /> Kort økt · 8 minutter
+            </button>
+            <button type="button" onClick={onMove}>
+              <MoveRight aria-hidden="true" /> Flytt økten
+            </button>
+            <button type="button" onClick={onSkip} disabled={busy}>
+              <CalendarClock aria-hidden="true" /> Hopp over i dag
+            </button>
+          </div>
         </div>
       )}
     </article>

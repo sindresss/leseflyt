@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, Clock3, Eye, EyeOff, Pause, Play, Square } from 'lucide-react';
+import { ArrowLeft, Clock3, Eye, EyeOff, Pause, Play, Square } from 'lucide-react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
 import { dynamicRange as rangeFromBookmark, unavailableReadingReason } from '../../domain/progress';
 import type { SessionMode } from '../../domain/types';
-import { Button, Modal, ProgressBar } from '../../shared/ui';
+import { BookCover, Button, Modal, ProgressBar } from '../../shared/ui';
 import {
   activeDurationSeconds,
   dynamicRange,
@@ -109,9 +109,7 @@ export function FocusSessionPage() {
           <ArrowLeft aria-hidden="true" /> I dag
         </Link>
         <div className="focus-choice">
-          <div className={`focus-book-mark book-mark--${book.visualKey}`} aria-hidden="true">
-            <BookOpen />
-          </div>
+          <BookCover bookId={book.id} title={book.shortTitle} size="small" decorative />
           <p className="eyebrow">{book.shortTitle}</p>
           <h1 tabIndex={-1}>
             {book.unit === 'day'
