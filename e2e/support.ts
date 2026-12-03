@@ -34,8 +34,9 @@ export function addCalendarDays(value: string, amount: number): string {
 export async function completeOnboarding(
   page: Page,
   options: OnboardingOptions = {},
+  origin = '',
 ): Promise<void> {
-  await page.goto('/#/onboarding');
+  await page.goto(`${origin}/#/onboarding`);
   await expect(page.getByRole('heading', { name: 'LESERFLYT' })).toBeVisible();
 
   await page.getByRole('button', { name: /Fortsett/ }).click();

@@ -1,4 +1,5 @@
 import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
+import { offlineTest } from './offline-fixture';
 import { completeOnboarding, norwayToday, recordManualSession } from './support';
 
 interface CapturedDownload {
@@ -165,67 +166,68 @@ test.describe('data, ruter og PWA', () => {
     await expect(page).toHaveURL(/#\/i-dag$/);
   });
 
-  test('har installasjonsmanifest og kan lastes på nytt offline', async ({
-    page,
-    context,
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name !== 'desktop-chromium',
-      'Service-worker-test kjøres i Chromium.',
-    );
-    await completeOnboarding(page, { startDate: norwayToday() });
-    await page.goto('/#/boker');
+  offlineTest(
+    'har installasjonsmanifest og kan lastes på nytt offline',
+    async ({ page, offlineOrigin }, testInfo) => {
+      test.skip(
+        testInfo.project.name === 'mobile-chromium',
+        'Offline testes i Chromium på desktop og WebKit på mobil.',
+      );
+      await completeOnboarding(page, { startDate: norwayToday() }, offlineOrigin.url);
+      await page.goto(`${offlineOrigin.url}/#/boker`);
+      expect(new URL(page.url()).origin).toBe(offlineOrigin.url);
+      const manifestHref = await page.locator('link[rel="manifest"]').getAttribute('href');
+      expect(manifestHref).toBeTruthy();
+      const manifestResponse = await page.request.get(
+        new URL(manifestHref!, page.url()).toString(),
+      );
+      expect(manifestResponse.ok()).toBe(true);
+      const manifest = (await manifestResponse.json()) as {
+        display: string;
+        icons: Array<{ sizes: string; purpose?: string }>;
+      };
+      expect(manifest.display).toBe('standalone');
+      expect(manifest.icons.some((icon) => icon.sizes === '192x192')).toBe(true);
+      expect(
+        manifest.icons.some((icon) => icon.sizes === '512x512' && icon.purpose === 'maskable'),
+      ).toBe(true);
 
-    const manifestHref = await page.locator('link[rel="manifest"]').getAttribute('href');
-    expect(manifestHref).toBeTruthy();
-    const manifestResponse = await page.request.get(new URL(manifestHref!, page.url()).toString());
-    expect(manifestResponse.ok()).toBe(true);
-    const manifest = (await manifestResponse.json()) as {
-      display: string;
-      icons: Array<{ sizes: string; purpose?: string }>;
-    };
-    expect(manifest.display).toBe('standalone');
-    expect(manifest.icons.some((icon) => icon.sizes === '192x192')).toBe(true);
-    expect(
-      manifest.icons.some((icon) => icon.sizes === '512x512' && icon.purpose === 'maskable'),
-    ).toBe(true);
-
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready;
-    });
-    await page.reload();
-    await expect
-      .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
-      .toBe(true);
-    const coverImages = page.locator('.book-cover img');
-    await expect(coverImages).toHaveCount(5);
-    for (let index = 0; index < 5; index += 1) {
-      await coverImages.nth(index).scrollIntoViewIfNeeded();
-    }
-    await expect
-      .poll(() =>
-        coverImages.evaluateAll((images) =>
-          images.every(
-            (image) =>
-              image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0,
+      await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+      });
+      await page.reload();
+      await expect
+        .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+        .toBe(true);
+      const coverImages = page.locator('.book-cover img');
+      await expect(coverImages).toHaveCount(5);
+      for (let index = 0; index < 5; index += 1) {
+        await coverImages.nth(index).scrollIntoViewIfNeeded();
+      }
+      await expect
+        .poll(() =>
+          coverImages.evaluateAll((images) =>
+            images.every(
+              (image) =>
+                image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0,
+            ),
           ),
-        ),
-      )
-      .toBe(true);
-    await expect(
-      page.evaluate(async () => {
-        const images = Array.from(document.querySelectorAll<HTMLImageElement>('.book-cover img'));
-        const cachedImages = await Promise.all(
-          images.map((image) =>
-            caches.match(image.currentSrc || image.src, { ignoreSearch: true }),
-          ),
-        );
-        return cachedImages.every(Boolean);
-      }),
-    ).resolves.toBe(true);
+        )
+        .toBe(true);
+      await expect(
+        page.evaluate(async () => {
+          const images = Array.from(document.querySelectorAll<HTMLImageElement>('.book-cover img'));
+          const cachedImages = await Promise.all(
+            images.map((image) =>
+              caches.match(image.currentSrc || image.src, { ignoreSearch: true }),
+            ),
+          );
+          return cachedImages.every(Boolean);
+        }),
+      ).resolves.toBe(true);
 
-    await context.setOffline(true);
-    try {
+      await offlineOrigin.disconnect();
+      await expect(page.request.get(offlineOrigin.url, { timeout: 3000 })).rejects.toThrow();
       await page.reload({ waitUntil: 'domcontentloaded' });
       await expect(page.getByRole('heading', { level: 1, name: 'Bøker' })).toBeVisible();
       const offlineCoverImages = page.locator('.book-cover img');
@@ -244,8 +246,6 @@ test.describe('data, ruter og PWA', () => {
           ),
         )
         .toBe(true);
-    } finally {
-      await context.setOffline(false);
-    }
-  });
+    },
+  );
 });

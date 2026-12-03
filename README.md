@@ -46,6 +46,12 @@ npx playwright install chromium webkit
 - Innsikt uten streak eller dømmende avviksspråk.
 - JSON-backup/import, norsk CSV, refleksjoner i Markdown og et ICS-øyeblikksbilde av planen.
 
+### Endre dato etter at du har begynt
+
+Velg **Innstillinger → Plan og bøker → Planens startdato** for å flytte hele planens dag 1, også når du allerede har prøvelest. Forhåndsvis endringen og lagre. Leseøkter og besvarte refleksjoner blir på datoen de faktisk ble registrert. Hvis en tidligere versjon flyttet planen feil, kan du forhåndsvise den samme startdatoen på nytt uten å nullstille appen.
+
+Vil du bare velge når du skal fortsette? Bruk **Juster resten** i Plan. Der velger du datoen for den første ufullførte oppgaven.
+
 ## Lokal lagring og sikkerhetskopi
 
 IndexedDB er sannhetskilden. TanStack Query brukes bare som lesecache og invalideres etter mutasjoner. Import av en JSON-backup valideres før den atomisk erstatter alle eksisterende data; den flettes ikke med dem.

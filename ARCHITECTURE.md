@@ -39,7 +39,7 @@ Aktiv økttid beregnes fra lagrede start-, pause- og gjenopptakelsestidspunkt. R
 
 Faktisk bokmerke bestemmer fremtidige dynamiske intervaller. Et resultat klassifiseres som fullført, kort fullført eller delvis fra faktisk innhold og aktiv tid. Startbokmerket teller i innholdsprogresjon, men bare registrerte økter teller som «lest med Leseflyt».
 
-Bulkjustering flytter bare ufullførte oppgaver relativt fra et nytt anker. Fullførte økter og skrevne refleksjoner beholder faktisk historikk. Alle endringer lagrer en eksplisitt diff; angre godtas bare så lenge ingen berørt oppgave har fått ny aktivitet.
+Endring av startdato ankrer **malens dag 1** til valgt dato. «Juster resten» ankrer i stedet **første ufullførte oppgave**. Begge beregner en gjeldende planstart og flytter gjenstående oppgaver etter deres opprinnelige avstand til ankeret. Fortsettelsesoppgaver beholder skillet mellom original og gjeldende dato, også etter import. Fullførte/korte økter og skrevne refleksjoner beholder faktisk historikk. Alle endringer lagrer en eksplisitt diff; angre godtas bare så lenge ingen berørt oppgave har fått ny aktivitet.
 
 ## Import og eksport
 
