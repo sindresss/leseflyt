@@ -20,6 +20,7 @@ import {
   statusLabels,
   taskStatusTone,
 } from '../view-helpers';
+import './book-detail.css';
 
 export function BookDetailPage() {
   const { bookId } = useParams();
@@ -49,10 +50,21 @@ export function BookDetailPage() {
 
   return (
     <div className="page-stack book-detail-page">
-      <Link to="/boker" className="back-link">
-        <ArrowLeft aria-hidden="true" /> Alle bøker
-      </Link>
-      <header className="book-detail-hero">
+      <div className="book-detail-bar">
+        <Link to="/boker" className="back-link">
+          <ArrowLeft aria-hidden="true" /> Alle bøker
+        </Link>
+        <Button
+          variant="quiet"
+          size="small"
+          aria-label="Rediger bok og bokmerke"
+          leadingIcon={<Edit3 aria-hidden="true" />}
+          onClick={() => setEditOpen(true)}
+        >
+          Rediger
+        </Button>
+      </div>
+      <header className="book-titlepage">
         <BookCover
           bookId={book.id}
           title={book.shortTitle}
@@ -60,36 +72,32 @@ export function BookDetailPage() {
           size="hero"
           decorative
         />
-        <div>
-          <p className="eyebrow">{book.role}</p>
+        <div className="book-titlepage__identity">
+          <p className="book-titlepage__role">{book.role}</p>
           <h1 tabIndex={-1}>{book.title}</h1>
-          <p>{book.authors.join(' og ')}</p>
-          <Button variant="secondary" size="small" onClick={() => setEditOpen(true)}>
-            <Edit3 aria-hidden="true" /> Rediger bok og bokmerke
-          </Button>
+          <p className="book-titlepage__author">{book.authors.join(' og ')}</p>
         </div>
       </header>
 
       <section className="book-progress-section" aria-labelledby="book-progress-title">
-        <div className="section-heading-row">
-          <div>
-            <p className="eyebrow">Faktisk bokmerke</p>
+        <div className="book-bookmark">
+          <div className="book-bookmark__heading">
             <h2 id="book-progress-title">
               {position} av {book.totalUnits} {book.unit === 'day' ? 'dagstekster' : 'sider'}
             </h2>
+            <span>{percentLabel} fullført</span>
           </div>
-          <strong className="large-percent">{percentLabel} fullført</strong>
+          <ProgressBar
+            value={position}
+            max={book.totalUnits}
+            label="Bokprogresjon"
+            valueLabel={`${percentLabel} fullført`}
+            size="small"
+          />
         </div>
-        <ProgressBar
-          value={position}
-          max={book.totalUnits}
-          label="Bokprogresjon"
-          valueLabel={`${percentLabel} fullført`}
-          hideValue
-        />
-        <dl className="book-metrics">
+        <dl className="book-detail-stats">
           <div>
-            <dt>{book.unit === 'day' ? 'Tekster lest' : 'Sider lest i appen'}</dt>
+            <dt>{book.unit === 'day' ? 'Tekster lest i appen' : 'Sider lest i appen'}</dt>
             <dd>{units}</dd>
           </div>
           <div>
@@ -100,6 +108,8 @@ export function BookDetailPage() {
             <dt>Faktisk lesetid</dt>
             <dd>{formatMinutes(seconds)}</dd>
           </div>
+        </dl>
+        <dl className="book-detail-dates">
           <div>
             <dt>Neste planlagte økt</dt>
             <dd>
