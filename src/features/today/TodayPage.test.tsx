@@ -167,4 +167,32 @@ describe('I dag', () => {
     });
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
   });
+
+  it('holder notis og varighet adskilt når man åpner kveldens skjema etter morgenens', async () => {
+    const user = userEvent.setup();
+    const snapshot = makeSnapshot({ planStartDate: addDays(TEST_TODAY, -49) });
+    renderWithApp(<TodayPage />, makeApp(snapshot));
+    const [morning, evening] = screen.getAllByRole('article');
+    for (const card of [morning!, evening!]) {
+      await user.click(within(card).getByText('Flere valg'));
+      await user.click(within(card).getByRole('button', { name: 'Registrer uten timer' }));
+      const note = screen.getByLabelText('Valgfri énlinjesnotis');
+      const minutes = screen.getByLabelText('Faktisk tid i minutter');
+      expect(note).toHaveValue('');
+      expect(minutes).toHaveValue(8);
+      await user.type(note, 'Morgennotis');
+      await user.clear(minutes);
+      await user.type(minutes, '15');
+      await user.click(screen.getByRole('button', { name: 'Avbryt' }));
+    }
+  });
+
+  it('viser hoppet over uten å telle dagen som gjennomført', () => {
+    const app = makeApp();
+    app.snapshot.tasks.find((task) => task.scheduledDate === TEST_TODAY)!.status = 'skipped';
+    renderWithApp(<TodayPage />, app);
+    expect(screen.getByText('Hoppet over')).toBeVisible();
+    expect(screen.queryByText('Du er ferdig for i dag.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Start leseøkt/ })).not.toBeInTheDocument();
+  });
 });

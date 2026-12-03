@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
-import { differenceInCalendarDays } from '../../domain';
+import { differenceInCalendarDays, isRhythmComplete } from '../../domain';
 import type { ReadingTask, ReflectionPrompt } from '../../domain/types';
 import { Button, Divider, EmptyState, Modal, PageHeader, StatusLabel } from '../../shared/ui';
 import {
@@ -25,8 +25,6 @@ import {
   taskDisplayRange,
   taskStatusTone,
 } from '../view-helpers';
-
-const rhythmDone = new Set(['completed', 'shortCompleted', 'skipped']);
 
 export function TodayPage() {
   const app = useApp();
@@ -92,7 +90,7 @@ export function TodayPage() {
   const greeting = getGreeting(snapshot.settings.name);
   const allDone =
     tasks.length > 0 &&
-    tasks.every((task) => rhythmDone.has(task.status) || dynamicRange(snapshot, task).finished);
+    tasks.every((task) => isRhythmComplete(task.status) || dynamicRange(snapshot, task).finished);
   const phase =
     tasks[0]?.phase ?? (dayOffset >= 0 ? (dayOffset < 21 ? 1 : dayOffset < 49 ? 2 : 3) : undefined);
 
@@ -163,7 +161,8 @@ export function TodayPage() {
             <div>
               <p className="eyebrow">{tasks.length === 2 ? 'Dagens to økter' : 'Dagens lesing'}</p>
               <h2 id="today-reading-title">
-                {allDone
+                {allDone ||
+                tasks.every((task) => task.status === 'skipped' || isRhythmComplete(task.status))
                   ? tasks.length === 2
                     ? 'Dagens økter'
                     : 'Dagens økt'
@@ -183,6 +182,7 @@ export function TodayPage() {
                 onMove={() => setMoveTask(task)}
                 onSkip={() => void run(`skip-${task.id}`, () => app.skipTask(task.id))}
                 busy={busy === `skip-${task.id}`}
+                sessionOpen={!!activeSession}
               />
             ))}
           </div>
@@ -245,7 +245,13 @@ export function TodayPage() {
 
       <p className="calm-note">I dag er det nok å gjøre dagens lille økt.</p>
 
-      <ManualSessionModal task={manualTask} onClose={() => setManualTask(null)} />
+      {manualTask && (
+        <ManualSessionModal
+          key={manualTask.id}
+          task={manualTask}
+          onClose={() => setManualTask(null)}
+        />
+      )}
       <MoveTaskModal task={moveTask} onClose={() => setMoveTask(null)} />
     </div>
   );
@@ -259,6 +265,7 @@ function TodayTaskCard({
   onMove,
   onSkip,
   busy,
+  sessionOpen,
 }: {
   task: ReadingTask;
   onStart: () => void;
@@ -267,12 +274,13 @@ function TodayTaskCard({
   onMove: () => void;
   onSkip: () => void;
   busy: boolean;
+  sessionOpen: boolean;
 }) {
   const { snapshot } = useApp();
   const book = getBook(snapshot, task.bookId);
   const range = taskDisplayRange(snapshot, task);
   const position = currentBookmark(snapshot, task.bookId);
-  const done = rhythmDone.has(task.status) || range.finished;
+  const done = isRhythmComplete(task.status) || task.status === 'skipped' || range.finished;
 
   return (
     <article className={`today-task today-task--${task.timeSlot}`}>
@@ -303,7 +311,7 @@ function TodayTaskCard({
           )}
         </div>
       </div>
-      {!done && (
+      {!done && !sessionOpen && (
         <div className="today-task__actions">
           <Button size="large" onClick={onStart}>
             Start leseøkt <ArrowRight size={18} aria-hidden="true" />
@@ -420,23 +428,18 @@ function ReflectionEditor({ prompt }: { prompt: ReflectionPrompt }) {
   );
 }
 
-function ManualSessionModal({ task, onClose }: { task: ReadingTask | null; onClose: () => void }) {
+function ManualSessionModal({ task, onClose }: { task: ReadingTask; onClose: () => void }) {
   const { snapshot, recordManualSession } = useApp();
-  const range = task ? dynamicRange(snapshot, task) : null;
-  const bookmark = task ? currentBookmark(snapshot, task.bookId) : 0;
-  const [startPosition, setStartPosition] = useState(0);
-  const [endPosition, setEndPosition] = useState(0);
-  const [minutes, setMinutes] = useState(8);
+  const bookmark = currentBookmark(snapshot, task.bookId);
+  const [startInput, setStartInput] = useState(String(bookmark));
+  const [endInput, setEndInput] = useState(String(dynamicRange(snapshot, task).end));
+  const [minutesInput, setMinutesInput] = useState('8');
+  const startPosition = Number(startInput);
+  const endPosition = Number(endInput);
+  const minutes = Number(minutesInput);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
-  const rangeEnd = range?.end;
-
-  useEffect(() => {
-    if (task) setStartPosition(bookmark);
-    if (rangeEnd !== undefined) setEndPosition(rangeEnd);
-  }, [bookmark, rangeEnd, task]);
-
-  if (!task || !range) return null;
+  const [error, setError] = useState('');
   const book = getBook(snapshot, task.bookId);
 
   const submit = async () => {
@@ -449,14 +452,28 @@ function ManualSessionModal({ task, onClose }: { task: ReadingTask | null; onClo
         note: note.trim() || undefined,
       });
       onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Kunne ikke lagre økten. Prøv igjen.');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal open title="Registrer leseøkt" onClose={onClose}>
-      <div className="modal-form">
+    <Modal
+      open
+      title="Registrer leseøkt"
+      onClose={() => {
+        if (!saving) onClose();
+      }}
+    >
+      <form
+        className="modal-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!saving) void submit();
+        }}
+      >
         <p>
           {book.shortTitle} · bokmerke {bookmark} av {book.totalUnits}
         </p>
@@ -466,8 +483,9 @@ function ManualSessionModal({ task, onClose }: { task: ReadingTask | null; onClo
             type="number"
             min="0"
             max={bookmark}
-            value={startPosition}
-            onChange={(event) => setStartPosition(Number(event.target.value))}
+            required
+            value={startInput}
+            onChange={(event) => setStartInput(event.target.value)}
           />
         </label>
         <label className="field-label">
@@ -476,8 +494,9 @@ function ManualSessionModal({ task, onClose }: { task: ReadingTask | null; onClo
             type="number"
             min={Math.max(startPosition, bookmark)}
             max={book.totalUnits}
-            value={endPosition}
-            onChange={(event) => setEndPosition(Number(event.target.value))}
+            required
+            value={endInput}
+            onChange={(event) => setEndInput(event.target.value)}
           />
         </label>
         <label className="field-label">
@@ -486,8 +505,9 @@ function ManualSessionModal({ task, onClose }: { task: ReadingTask | null; onClo
             type="number"
             min="1"
             max="600"
-            value={minutes}
-            onChange={(event) => setMinutes(Number(event.target.value))}
+            required
+            value={minutesInput}
+            onChange={(event) => setMinutesInput(event.target.value)}
           />
         </label>
         <label className="field-label">
@@ -501,11 +521,11 @@ function ManualSessionModal({ task, onClose }: { task: ReadingTask | null; onClo
         </p>
         <Divider />
         <div className="button-row button-row--end">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={saving} onClick={onClose}>
             Avbryt
           </Button>
           <Button
-            onClick={() => void submit()}
+            type="submit"
             loading={saving}
             disabled={
               startPosition < 0 ||
@@ -517,7 +537,8 @@ function ManualSessionModal({ task, onClose }: { task: ReadingTask | null; onClo
             Lagre økten
           </Button>
         </div>
-      </div>
+        {error && <p role="alert">{error}</p>}
+      </form>
     </Modal>
   );
 }

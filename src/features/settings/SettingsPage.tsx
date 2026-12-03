@@ -96,7 +96,6 @@ export function SettingsPage() {
             </select>
           </label>
         </div>
-        <StartDateSetting key={snapshot.settings.planStartDate} />
         <div className="settings-save-row">
           <span role="status">{saved ? 'Endringene er lagret' : ''}</span>
           <Button onClick={() => void saveProfile()} disabled={!name.trim()}>
@@ -202,6 +201,7 @@ export function SettingsPage() {
       </SettingsSection>
 
       <SettingsSection eyebrow="Plan og bøker" title="Juster uten å miste historikk">
+        <StartDateSetting key={snapshot.settings.planStartDate} />
         <div className="settings-link-list">
           <Link to="/plan">
             <span>
@@ -375,10 +375,11 @@ function StartDateSetting() {
           }}
         />
       </label>
-      <p className="muted" role="status">
-        Lagret startdato: {formatDate(app.snapshot.settings.planStartDate, 'd. MMMM yyyy')}.
-        Datoendringer bekreftes separat fra profilen.
-      </p>
+      {changed && (
+        <p className="field-hint" role="status">
+          Gjeldende startdato er {formatDate(app.snapshot.settings.planStartDate, 'd. MMMM yyyy')}.
+        </p>
+      )}
       {(changed || hasDateChanges) && (
         <Button
           variant="secondary"
@@ -411,9 +412,8 @@ function StartDateSetting() {
       >
         <div className="modal-form">
           <p>
-            Datoen du velger blir planens dag 1. Gjenværende oppgaver følger den opprinnelige
-            ukerytmen. Registrerte økter og skrevne refleksjoner blir stående på faktisk dato.
-            Originalplanen beholdes.
+            Den valgte datoen blir dag 1. Gjenværende oppgaver følger planens ukerytme. Økter og
+            refleksjoner du har registrert, beholder datoene sine.
           </p>
           <div className="reflow-preview">
             <strong>{preview?.taskChanges.length ?? 0} oppgaver berøres</strong>
@@ -421,26 +421,30 @@ function StartDateSetting() {
               {formatDate(app.snapshot.settings.planStartDate, 'd. MMMM')} →{' '}
               {preview ? formatDate(date, 'd. MMMM') : 'Velg dato'}
             </p>
-            <details>
+            <details className="start-date-changes">
               <summary>Se alle datoendringer</summary>
               <ul>
                 {preview?.taskChanges.map((change) => (
                   <li key={change.taskId}>
-                    {
-                      app.snapshot.books.find(
-                        (book) =>
-                          book.id ===
-                          app.snapshot.tasks.find((task) => task.id === change.taskId)?.bookId,
-                      )?.shortTitle
-                    }
-                    : {formatDate(change.fromDate, 'd. MMM yyyy')} →{' '}
-                    {formatDate(change.toDate, 'd. MMM yyyy')}
+                    <strong>
+                      {
+                        app.snapshot.books.find(
+                          (book) =>
+                            book.id ===
+                            app.snapshot.tasks.find((task) => task.id === change.taskId)?.bookId,
+                        )?.shortTitle
+                      }
+                    </strong>
+                    <span>
+                      {formatDate(change.fromDate, 'd. MMM yyyy')} →{' '}
+                      {formatDate(change.toDate, 'd. MMM yyyy')}
+                    </span>
                   </li>
                 ))}
               </ul>
               <p>{preview?.promptChanges.length ?? 0} ubesvarte refleksjonsfelt følger planen.</p>
             </details>
-            {!!preview?.collisionTaskIds.length && (
+            {!!preview?.collisionTaskIds?.length && (
               <p>
                 Merk: {preview.collisionTaskIds.length} eksisterende oppgaver deler tidsluke med
                 flyttede oppgaver.
