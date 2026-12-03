@@ -100,6 +100,135 @@ describe('DexieAppRepository', () => {
     secondConnection.close();
   });
 
+  it.each([5, 18])(
+    'avviser ny registrering fra en gammel lenke etter %s sider',
+    async (endPosition) => {
+      await repository.initialize({ planStartDate: '2026-08-10', now: INITIAL_NOW });
+      const task = (await repository.getSnapshot()).tasks[0]!;
+      await repository.recordManualSession({
+        taskId: task.id,
+        endPosition,
+        minutes: 1,
+        now: '2026-08-10T19:00:00.000Z',
+      });
+      const before = await repository.getSnapshot();
+      await expect(
+        repository.startSession({ taskId: task.id, mode: 'short' }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+      await expect(
+        repository.recordManualSession({
+          taskId: task.id,
+          endPosition: endPosition + 1,
+          minutes: 1,
+        }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+      expect(await repository.getSnapshot()).toEqual(before);
+    },
+  );
+
+  it('lar en delvis eller utsatt fleksoppgave fortsette på neste uleste side', async () => {
+    await repository.initialize({ planStartDate: '2026-08-10', now: INITIAL_NOW });
+    const task = (await repository.getSnapshot()).tasks[0]!;
+    await repository.recordManualSession({
+      taskId: task.id,
+      endPosition: 3,
+      minutes: 1,
+      now: '2026-08-10T19:00:00.000Z',
+    });
+    await repository.skipTask(task.id, task.scheduledDate, '2026-08-10T19:01:00.000Z');
+    const open = await repository.startSession({
+      taskId: task.id,
+      mode: 'short',
+      now: '2026-08-14T18:00:00.000Z',
+    });
+    expect(open.startPosition).toBe(3);
+    await repository.pauseSession(open.id, '2026-08-14T18:01:00.000Z');
+    expect(await repository.startSession({ taskId: task.id, mode: 'short' })).toMatchObject({
+      id: open.id,
+      state: 'paused',
+    });
+    await expect(repository.skipTask(task.id)).rejects.toMatchObject({
+      code: 'ACTIVE_SESSION_EXISTS',
+    });
+    await expect(
+      repository.recordManualSession({ taskId: task.id, endPosition: 4, minutes: 1 }),
+    ).rejects.toMatchObject({ code: 'ACTIVE_SESSION_EXISTS' });
+  });
+
+  it('markerer bøker fullført ved oppsett og reparerer gamle urørte rader ved neste åpning', async () => {
+    await repository.initialize({ planStartDate: '2026-08-10', now: INITIAL_NOW });
+    const setup = await repository.completeOnboarding({
+      startDate: '2026-08-10',
+      bookPositions: { transitions: 224 },
+      now: INITIAL_NOW,
+    });
+    const tasks = setup.tasks.filter((t) => t.bookId === 'transitions');
+    expect(tasks).toHaveLength(12);
+    expect(tasks.every((t) => t.status === 'unneeded')).toBe(true);
+    await repository.database.tasks.update(tasks[0]!.id, { status: 'notStarted' });
+    await expect(
+      repository.startSession({ taskId: tasks[0]!.id, mode: 'short' }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    const another = createDexieRepository({ databaseName: repository.database.name });
+    try {
+      await another.initialize();
+      expect((await another.getSnapshot()).tasks.find((t) => t.id === tasks[0]!.id)?.status).toBe(
+        'unneeded',
+      );
+    } finally {
+      another.close();
+    }
+  });
+
+  it('lagrer bok og bokmerke samlet, og lar ikke en rettelse overskrive en åpen økt', async () => {
+    await repository.initialize({ planStartDate: '2026-08-10', now: INITIAL_NOW });
+    const task = (await repository.getSnapshot()).tasks[0]!;
+    const earlier = await repository.recordManualSession({
+      taskId: task.id,
+      endPosition: 1,
+      minutes: 1,
+      now: '2026-08-10T17:00:00.000Z',
+    });
+    const session = await repository.startSession({
+      taskId: task.id,
+      mode: 'normal',
+      now: '2026-08-10T18:00:00.000Z',
+    });
+    await repository.pauseSession(session.id, '2026-08-10T18:01:00.000Z');
+    const before = await repository.getSnapshot();
+    await expect(
+      repository.updateBook(task.bookId, { shortTitle: 'Ny tittel', bookmarkPosition: 3 }),
+    ).rejects.toMatchObject({ code: 'ACTIVE_SESSION_EXISTS' });
+    await expect(repository.correctBookmark(task.bookId, 3)).rejects.toMatchObject({
+      code: 'ACTIVE_SESSION_EXISTS',
+    });
+    await expect(repository.deleteSession(earlier.session.id)).rejects.toMatchObject({
+      code: 'ACTIVE_SESSION_EXISTS',
+    });
+    await expect(
+      repository.editSession(earlier.session.id, { endPosition: 2 }),
+    ).rejects.toMatchObject({ code: 'ACTIVE_SESSION_EXISTS' });
+    await expect(repository.deleteSession(session.id)).rejects.toMatchObject({
+      code: 'INVALID_SESSION_STATE',
+    });
+    expect(await repository.getSnapshot()).toEqual(before);
+    await repository.updateBook('wine-route', { bookmarkPosition: 12 });
+    expect(await repository.getCurrentBookmark('wine-route')).toBe(12);
+    await repository.completeSession(session.id, {
+      endPosition: 3,
+      now: '2026-08-10T18:03:00.000Z',
+    });
+    await repository.updateBook(
+      task.bookId,
+      { shortTitle: 'Ny tittel', bookmarkPosition: 4 },
+      '2026-08-10T19:00:00.000Z',
+    );
+    expect(await repository.getCurrentBookmark(task.bookId)).toBe(4);
+    expect(
+      (await repository.getSnapshot()).books.find((b) => b.id === task.bookId)?.shortTitle,
+    ).toBe('Ny tittel');
+  });
+
   it('trekker pauser fra aktiv tid og klassifiserer 8 minutter som kort økt', async () => {
     await repository.initialize({ planStartDate: '2026-08-10', now: INITIAL_NOW });
     const task = (await repository.getSnapshot()).tasks[0]!;

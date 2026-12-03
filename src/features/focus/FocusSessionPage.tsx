@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, Clock3, Eye, EyeOff, Pause, Play, Square } from 'lucide-react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
-import { dynamicRange as rangeFromBookmark } from '../../domain/progress';
+import { dynamicRange as rangeFromBookmark, unavailableReadingReason } from '../../domain/progress';
 import type { SessionMode } from '../../domain/types';
 import { Button, Modal, ProgressBar } from '../../shared/ui';
 import { activeDurationSeconds, dynamicRange, formatMinutes, getBook } from '../view-helpers';
@@ -22,25 +22,43 @@ export function FocusSessionPage() {
   );
   const [finishing, setFinishing] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState('');
   const autostarted = useRef(false);
+  const range = task ? dynamicRange(snapshot, task) : undefined;
+  const unavailable =
+    task && range ? unavailableReadingReason(task.status, range.finished) : undefined;
 
   useEffect(() => {
     const requestedMode = searchParams.get('mode');
-    if (!session && !otherSession && requestedMode === 'short' && task && !autostarted.current) {
+    if (
+      !session &&
+      !otherSession &&
+      !unavailable &&
+      requestedMode === 'short' &&
+      task &&
+      !autostarted.current
+    ) {
       autostarted.current = true;
       setStarting(true);
-      void app.startSession(task.id, 'short').finally(() => setStarting(false));
+      void app
+        .startSession(task.id, 'short')
+        .catch((cause: unknown) =>
+          setStartError(cause instanceof Error ? cause.message : 'Økten kunne ikke startes.'),
+        )
+        .finally(() => setStarting(false));
     }
-  }, [app, otherSession, searchParams, session, task]);
+  }, [app, otherSession, searchParams, session, task, unavailable]);
 
-  if (!task) return <Navigate to="/i-dag" replace />;
+  if (!task || !range) return <Navigate to="/i-dag" replace />;
   const book = getBook(snapshot, task.bookId);
-  const range = dynamicRange(snapshot, task);
 
   const start = async (mode: SessionMode) => {
     setStarting(true);
+    setStartError('');
     try {
       await app.startSession(task.id, mode);
+    } catch (cause) {
+      setStartError(cause instanceof Error ? cause.message : 'Økten kunne ikke startes.');
     } finally {
       setStarting(false);
     }
@@ -67,6 +85,18 @@ export function FocusSessionPage() {
   }
 
   if (!session) {
+    if (unavailable)
+      return (
+        <main className="focus-shell focus-shell--choice" id="main-content">
+          <div className="focus-choice">
+            <p className="eyebrow">{book.shortTitle}</p>
+            <h1 tabIndex={-1}>{unavailable}</h1>
+            <Link to="/i-dag" className="text-link">
+              Tilbake til I dag
+            </Link>
+          </div>
+        </main>
+      );
     return (
       <main className="focus-shell focus-shell--choice" id="main-content">
         <Link to="/i-dag" className="focus-back">
@@ -83,6 +113,11 @@ export function FocusSessionPage() {
               : `Side ${range.start}–${range.end}`}
           </h1>
           <p>Velg den formen som passer akkurat nå.</p>
+          {startError && (
+            <p className="form-error" role="alert">
+              {startError}
+            </p>
+          )}
           <div className="session-mode-list">
             <button type="button" onClick={() => void start('normal')} disabled={starting}>
               <span className="session-mode-list__icon">

@@ -259,26 +259,40 @@ function EditBookModal({ open, onClose }: { open: boolean; onClose: () => void }
   const book = app.snapshot.books.find((item) => item.id === bookId);
   const current = book ? currentBookmark(app.snapshot, book.id) : 0;
   const [shortTitle, setShortTitle] = useState(book?.shortTitle ?? '');
-  const [total, setTotal] = useState(book?.totalUnits ?? 0);
-  const [bookmark, setBookmark] = useState(current);
+  const [total, setTotal] = useState(String(book?.totalUnits ?? 0));
+  const [bookmark, setBookmark] = useState(String(current));
+  const [baseline, setBaseline] = useState({
+    title: book?.shortTitle,
+    total: book?.totalUnits,
+    position: current,
+  });
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    if (book) {
+    if (!open && book) {
       setShortTitle(book.shortTitle);
-      setTotal(book.totalUnits);
-      setBookmark(current);
+      setTotal(String(book.totalUnits));
+      setBookmark(String(current));
+      setBaseline({ title: book.shortTitle, total: book.totalUnits, position: current });
+      setError('');
     }
-  }, [book, current]);
+  }, [book, current, open]);
   if (!book) return null;
 
   const submit = async () => {
-    if (total < bookmark) return;
+    if (Number(total) < Number(bookmark)) return;
     setSaving(true);
+    setError('');
     try {
-      await app.updateBook(book.id, { shortTitle: shortTitle.trim(), totalUnits: total });
-      if (bookmark !== current) await app.correctBookmark(book.id, bookmark);
+      await app.updateBook(book.id, {
+        ...(shortTitle.trim() !== baseline.title ? { shortTitle: shortTitle.trim() } : {}),
+        ...(Number(total) !== baseline.total ? { totalUnits: Number(total) } : {}),
+        ...(Number(bookmark) !== baseline.position ? { bookmarkPosition: Number(bookmark) } : {}),
+      });
       onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Kunne ikke lagre boken. Prøv igjen.');
     } finally {
       setSaving(false);
     }
@@ -286,10 +300,21 @@ function EditBookModal({ open, onClose }: { open: boolean; onClose: () => void }
 
   return (
     <Modal open={open} title={`Rediger ${book.shortTitle}`} onClose={onClose}>
-      <div className="modal-form">
+      <form
+        className="modal-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
         <label className="field-label">
           Kortnavn
-          <input value={shortTitle} onChange={(event) => setShortTitle(event.target.value)} />
+          <input
+            required
+            maxLength={100}
+            value={shortTitle}
+            onChange={(event) => setShortTitle(event.target.value)}
+          />
         </label>
         <label className="field-label">
           Totalt {book.unit === 'day' ? 'antall dager' : 'sidetall'}
@@ -297,7 +322,8 @@ function EditBookModal({ open, onClose }: { open: boolean; onClose: () => void }
             type="number"
             min="1"
             value={total}
-            onChange={(event) => setTotal(Number(event.target.value))}
+            required
+            onChange={(event) => setTotal(event.target.value)}
           />
         </label>
         <label className="field-label">
@@ -307,10 +333,11 @@ function EditBookModal({ open, onClose }: { open: boolean; onClose: () => void }
             min="0"
             max={total}
             value={bookmark}
-            onChange={(event) => setBookmark(Number(event.target.value))}
+            required
+            onChange={(event) => setBookmark(event.target.value)}
           />
         </label>
-        {total < bookmark && (
+        {Number(total) < Number(bookmark) && (
           <p className="form-error" role="alert">
             Totalen kan ikke være lavere enn bokmerket.
           </p>
@@ -324,14 +351,19 @@ function EditBookModal({ open, onClose }: { open: boolean; onClose: () => void }
             Avbryt
           </Button>
           <Button
-            onClick={() => void submit()}
+            type="submit"
             loading={saving}
-            disabled={!shortTitle.trim() || total < bookmark}
+            disabled={!shortTitle.trim() || Number(total) < Number(bookmark)}
           >
             Lagre
           </Button>
         </div>
-      </div>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
     </Modal>
   );
 }

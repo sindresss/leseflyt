@@ -37,6 +37,24 @@ function openFocus(patch: Partial<ReadingSession> = {}, openOtherTask = false) {
 }
 
 describe('aktiv leseøkt', () => {
+  it.each(['completed', 'shortCompleted', 'unneeded'] as const)(
+    'starter ikke en avsluttet oppgave (%s) fra en lagret hurtiglenke',
+    (status) => {
+      const app = makeApp();
+      const task = app.snapshot.tasks[0]!;
+      task.status = status;
+      renderWithApp(
+        <Routes>
+          <Route path="/okt/:taskId" element={<FocusSessionPage />} />
+        </Routes>,
+        app,
+        `/okt/${task.id}?mode=short`,
+      );
+      expect(screen.getByRole('link', { name: 'Tilbake til I dag' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: /Normal økt/ })).toBeNull();
+      expect(app.startSession).not.toHaveBeenCalled();
+    },
+  );
   it.each([false, true])(
     'flytter bare Meditations-bokmerket når teksten er lest (%s)',
     async (read) => {

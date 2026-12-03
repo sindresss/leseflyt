@@ -31,7 +31,12 @@ export interface AppContextValue {
   updateSettings: (patch: Partial<UserSettings>) => Promise<void>;
   updateBook: (
     bookId: BookId,
-    patch: { shortTitle?: string; totalUnits?: number; personalNotes?: string },
+    patch: {
+      shortTitle?: string;
+      totalUnits?: number;
+      personalNotes?: string;
+      bookmarkPosition?: number;
+    },
   ) => Promise<void>;
   correctBookmark: (bookId: BookId, position: number) => Promise<void>;
   startSession: (taskId: string, mode: SessionMode) => Promise<ReadingSession>;

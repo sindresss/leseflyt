@@ -163,6 +163,17 @@ export function isRhythmComplete(status: RhythmStatus): boolean {
   return status === 'completed' || status === 'shortCompleted';
 }
 
+/** A partial or skipped task can still be read, for example on a flex day. */
+export function unavailableReadingReason(
+  status: RhythmStatus,
+  atBookEnd: boolean,
+): string | undefined {
+  if (atBookEnd) return 'Boken er allerede ferdig.';
+  if (isRhythmComplete(status)) return 'Denne leseoppgaven er allerede gjennomført.';
+  if (status === 'unneeded') return 'Denne leseoppgaven er ikke lenger nødvendig.';
+  return undefined;
+}
+
 export function isTerminalTaskStatus(status: RhythmStatus): boolean {
   return (
     isRhythmComplete(status) ||
