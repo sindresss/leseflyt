@@ -53,6 +53,10 @@ export function flexDateForWeek(
     const movesRhythm =
       adjustment.type === 'reflow' || (adjustment.type === 'undo' && reversed?.type === 'reflow');
     if (!movesRhythm) continue;
+    if (adjustment.planStartDateAfter !== undefined) {
+      flexDate = addLocalDays(adjustment.planStartDateAfter, (week - 1) * 7 + 4);
+      continue;
+    }
 
     const nearestChangeBeforeFlex = adjustment.taskChanges
       .filter((change) => taskById.get(change.taskId)?.week === week && change.fromDate <= flexDate)

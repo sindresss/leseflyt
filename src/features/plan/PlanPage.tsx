@@ -53,7 +53,17 @@ export function PlanPage() {
   const [undoMessage, setUndoMessage] = useState('');
 
   const lastAdjustment = snapshot.planAdjustments.at(-1);
-  const planEnd = addDays(parseISO(snapshot.plan.originalStartDate), 76);
+  const planStart =
+    scheduleMode === 'original' ? snapshot.plan.originalStartDate : snapshot.plan.currentStartDate;
+  const lastScheduledDate = snapshot.tasks
+    .map((task) => task.scheduledDate)
+    .sort()
+    .at(-1);
+  const nominalEnd = format(addDays(parseISO(planStart), 76), 'yyyy-MM-dd');
+  const planEnd =
+    scheduleMode === 'current' && lastScheduledDate && lastScheduledDate > nominalEnd
+      ? lastScheduledDate
+      : nominalEnd;
   const undoLast = async () => {
     setUndoMessage('');
     try {
@@ -72,7 +82,7 @@ export function PlanPage() {
       <PageHeader
         eyebrow="Din leseplan"
         title="Plan"
-        description={`${formatDate(snapshot.plan.originalStartDate, 'd. MMMM')}–${format(planEnd, 'd. MMMM yyyy', { locale: nb })}`}
+        description={`${formatDate(planStart, 'd. MMMM')}–${formatDate(planEnd, 'd. MMMM yyyy')}`}
         actions={
           <Button variant="secondary" size="small" onClick={() => setReflowOpen(true)}>
             <MoveRight aria-hidden="true" /> Juster resten

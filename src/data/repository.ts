@@ -1073,6 +1073,8 @@ export class DexieAppRepository implements AppRepository {
         this.database.reflectionPrompts,
         this.database.planAdjustments,
         this.database.taskEvents,
+        this.database.reflectionEntries,
+        this.database.sessions,
       ],
       () => this.applyDateChangesInTransaction(preview, options, now, updatePlanStartDate),
     );
@@ -1113,6 +1115,7 @@ export class DexieAppRepository implements AppRepository {
         this.database.taskEvents,
         this.database.reflectionPrompts,
         this.database.planAdjustments,
+        this.database.reflectionEntries,
       ],
       async () => {
         const [adjustment, inverse, tasks, prompts, sessions, events] = await Promise.all([
@@ -1246,14 +1249,33 @@ export class DexieAppRepository implements AppRepository {
     now: Instant,
     updatePlanStartDate: LocalDate | undefined,
   ): Promise<PlanAdjustment> {
-    const [tasks, prompts, settings, plan] = await Promise.all([
+    const [tasks, prompts, settings, plan, entries, sessions] = await Promise.all([
       this.database.tasks.toArray(),
       this.database.reflectionPrompts.toArray(),
       updatePlanStartDate === undefined ? undefined : this.requireSettings(),
       updatePlanStartDate === undefined ? undefined : this.database.plan.get('primary-plan'),
+      this.database.reflectionEntries.toArray(),
+      this.database.sessions.toArray(),
     ]);
     if (updatePlanStartDate !== undefined && (!settings || !plan)) {
       throw new RepositoryError('NOT_INITIALIZED', 'Leseflyt er ikke initialisert.');
+    }
+    if (
+      (preview.planStartDateBefore !== undefined &&
+        preview.planStartDateBefore !== plan?.currentStartDate) ||
+      sessions.some(
+        (session) =>
+          session.state !== 'completed' &&
+          preview.taskChanges.some((change) => change.taskId === session.taskId),
+      ) ||
+      entries.some((entry) =>
+        preview.promptChanges.some((change) => change.promptId === entry.promptId),
+      )
+    ) {
+      throw new RepositoryError(
+        'STALE_ADJUSTMENT',
+        'Planen har fått ny aktivitet etter forhåndsvisningen. Lag en ny forhåndsvisning.',
+      );
     }
 
     let applied;

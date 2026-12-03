@@ -96,7 +96,7 @@ export function SettingsPage() {
             </select>
           </label>
         </div>
-        <StartDateSetting />
+        <StartDateSetting key={snapshot.settings.planStartDate} />
         <div className="settings-save-row">
           <span role="status">{saved ? 'Endringene er lagret' : ''}</span>
           <Button onClick={() => void saveProfile()} disabled={!name.trim()}>
@@ -342,32 +342,22 @@ function StartDateSetting() {
   const [date, setDate] = useState(app.snapshot.settings.planStartDate);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const preview = app.previewReflow(date);
+  const [error, setError] = useState('');
+  const preview = app.previewStartDateChange(date);
   const changed = date !== app.snapshot.settings.planStartDate;
-  const hasActivity =
-    app.snapshot.sessions.length > 0 ||
-    app.snapshot.taskEvents.length > 0 ||
-    app.snapshot.reflectionEntries.length > 0 ||
-    app.snapshot.planAdjustments.length > 0 ||
-    app.snapshot.bookmarks.some((event) => event.source !== 'initial');
+  const hasDateChanges = !!preview && preview.taskChanges.length + preview.promptChanges.length > 0;
+  const hasActiveSession = app.snapshot.sessions.some((session) => session.state !== 'completed');
   const apply = async () => {
     if (!preview) return;
     setSaving(true);
+    setError('');
     try {
-      if (hasActivity) {
-        await app.applyReflow(preview, date);
-      } else {
-        await app.completeOnboarding({
-          startDate: date,
-          eveningTime: app.snapshot.settings.preferredEveningTime,
-          morningTime: app.snapshot.settings.preferredMorningTime,
-          preferredDurationMinutes: app.snapshot.settings.preferredDurationMinutes,
-          bookPositions: Object.fromEntries(
-            app.snapshot.books.map((book) => [book.id, book.initialPosition]),
-          ),
-        });
-      }
+      await app.applyReflow(preview, date);
       setPreviewOpen(false);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : 'Startdatoen kunne ikke lagres. Prøv igjen.',
+      );
     } finally {
       setSaving(false);
     }
@@ -376,33 +366,90 @@ function StartDateSetting() {
     <div className="start-date-setting">
       <label className="field-label">
         Planens startdato
-        <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+        <input
+          type="date"
+          value={date}
+          onChange={(event) => {
+            setDate(event.target.value);
+            setError('');
+          }}
+        />
       </label>
-      {changed && (
-        <Button variant="secondary" size="small" onClick={() => setPreviewOpen(true)}>
+      <p className="muted" role="status">
+        Lagret startdato: {formatDate(app.snapshot.settings.planStartDate, 'd. MMMM yyyy')}.
+        Datoendringer bekreftes separat fra profilen.
+      </p>
+      {(changed || hasDateChanges) && (
+        <Button
+          variant="secondary"
+          size="small"
+          disabled={!preview}
+          onClick={() => setPreviewOpen(true)}
+        >
           Forhåndsvis endring
         </Button>
+      )}
+      {!changed && hasDateChanges && (
+        <p className="muted">
+          Du kan også tilpasse gjenværende oppgaver til den lagrede startdatoen. Forhåndsvisningen
+          viser hvilke individuelle flyttinger som erstattes.
+        </p>
+      )}
+      {changed && !preview && (
+        <p role="status">
+          {hasActiveSession
+            ? 'Avslutt den aktive leseøkten før du flytter planen.'
+            : 'Velg en gyldig dato. Planen må ha ufullførte oppgaver å flytte.'}
+        </p>
       )}
       <Modal
         open={previewOpen}
         title="Endre planens startdato"
-        onClose={() => setPreviewOpen(false)}
+        onClose={() => {
+          if (!saving) setPreviewOpen(false);
+        }}
       >
         <div className="modal-form">
           <p>
-            {hasActivity
-              ? 'Fullførte økter og skrevne refleksjoner blir stående. Gjenværende plan flyttes relativt.'
-              : 'Planen har ingen aktivitet ennå og regenereres fra den nye dag 1.'}
+            Datoen du velger blir planens dag 1. Gjenværende oppgaver følger den opprinnelige
+            ukerytmen. Registrerte økter og skrevne refleksjoner blir stående på faktisk dato.
+            Originalplanen beholdes.
           </p>
           <div className="reflow-preview">
             <strong>{preview?.taskChanges.length ?? 0} oppgaver berøres</strong>
             <p>
               {formatDate(app.snapshot.settings.planStartDate, 'd. MMMM')} →{' '}
-              {formatDate(date, 'd. MMMM')}
+              {preview ? formatDate(date, 'd. MMMM') : 'Velg dato'}
             </p>
+            <details>
+              <summary>Se alle datoendringer</summary>
+              <ul>
+                {preview?.taskChanges.map((change) => (
+                  <li key={change.taskId}>
+                    {
+                      app.snapshot.books.find(
+                        (book) =>
+                          book.id ===
+                          app.snapshot.tasks.find((task) => task.id === change.taskId)?.bookId,
+                      )?.shortTitle
+                    }
+                    : {formatDate(change.fromDate, 'd. MMM yyyy')} →{' '}
+                    {formatDate(change.toDate, 'd. MMM yyyy')}
+                  </li>
+                ))}
+              </ul>
+              <p>{preview?.promptChanges.length ?? 0} ubesvarte refleksjonsfelt følger planen.</p>
+            </details>
+            {!!preview?.collisionTaskIds.length && (
+              <p>
+                Merk: {preview.collisionTaskIds.length} eksisterende oppgaver deler tidsluke med
+                flyttede oppgaver.
+              </p>
+            )}
           </div>
+          {error && <p role="alert">{error}</p>}
           <div className="button-row button-row--end">
-            <Button variant="ghost" onClick={() => setPreviewOpen(false)}>
+            <Button variant="ghost" disabled={saving} onClick={() => setPreviewOpen(false)}>
               Avbryt
             </Button>
             <Button onClick={() => void apply()} loading={saving} disabled={!preview}>

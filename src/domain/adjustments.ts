@@ -6,6 +6,7 @@ import type {
   LocalDate,
   PlanAdjustment,
   PlanAdjustmentPreview,
+  PlanInstance,
   ReadingSession,
   ReadingTask,
   ReflectionEntry,
@@ -21,7 +22,24 @@ export class PlanAdjustmentError extends Error {
 }
 
 function isMovable(task: ReadingTask): boolean {
-  return !isRhythmComplete(task.status) && task.status !== 'unneeded';
+  return (
+    !isRhythmComplete(task.status) && task.status !== 'unneeded' && task.status !== 'inProgress'
+  );
+}
+
+/** A whole-plan start is day 1, not the date of the first unfinished task. */
+export function previewPlanStartDateChange(
+  tasks: ReadingTask[],
+  prompts: ReflectionPrompt[],
+  entries: ReflectionEntry[],
+  plan: PlanInstance,
+  newStartDate: LocalDate,
+): PlanAdjustmentPreview {
+  return {
+    ...previewPlanReflow(tasks, prompts, entries, newStartDate, plan.originalStartDate),
+    planStartDateBefore: plan.currentStartDate,
+    planStartDateAfter: newStartDate,
+  };
 }
 
 export function previewPlanReflow(
@@ -29,24 +47,26 @@ export function previewPlanReflow(
   prompts: ReflectionPrompt[],
   entries: ReflectionEntry[],
   newStartDate: LocalDate,
+  originalStartDate?: LocalDate,
 ): PlanAdjustmentPreview {
   parseLocalDate(newStartDate);
+  if (tasks.some((task) => task.status === 'inProgress')) {
+    throw new PlanAdjustmentError('Avslutt den aktive leseøkten før du flytter planen.');
+  }
   const movable = [...tasks].filter(isMovable).sort((left, right) => {
     const originalOrder = compareLocalDates(left.originalDate, right.originalDate);
     return originalOrder || compareTasks(left, right);
   });
   const anchor = movable[0];
   if (!anchor) throw new PlanAdjustmentError('Planen har ingen ufullførte oppgaver å flytte.');
+  const origin = originalStartDate ?? anchor.originalDate;
 
   const taskChanges = movable
     .filter((task) => compareLocalDates(task.originalDate, anchor.originalDate) >= 0)
     .map((task) => ({
       taskId: task.id,
       fromDate: task.scheduledDate,
-      toDate: addDays(
-        newStartDate,
-        differenceInCalendarDays(task.originalDate, anchor.originalDate),
-      ),
+      toDate: addDays(newStartDate, differenceInCalendarDays(task.originalDate, origin)),
     }))
     .filter((change) => change.fromDate !== change.toDate);
 
@@ -54,16 +74,12 @@ export function previewPlanReflow(
   const promptChanges = prompts
     .filter(
       (prompt) =>
-        !answeredPromptIds.has(prompt.id) &&
-        compareLocalDates(prompt.originalDate, anchor.originalDate) >= 0,
+        !answeredPromptIds.has(prompt.id) && compareLocalDates(prompt.originalDate, origin) >= 0,
     )
     .map((prompt) => ({
       promptId: prompt.id,
       fromDate: prompt.scheduledDate,
-      toDate: addDays(
-        newStartDate,
-        differenceInCalendarDays(prompt.originalDate, anchor.originalDate),
-      ),
+      toDate: addDays(newStartDate, differenceInCalendarDays(prompt.originalDate, origin)),
     }))
     .filter((change) => change.fromDate !== change.toDate);
 
@@ -158,7 +174,7 @@ export function applyPlanAdjustmentPreview(
 
   for (const change of preview.taskChanges) {
     const current = tasks.find((task) => task.id === change.taskId);
-    if (!current || current.scheduledDate !== change.fromDate) {
+    if (!current || current.scheduledDate !== change.fromDate || !isMovable(current)) {
       throw new PlanAdjustmentError(
         'Planen ble endret etter forhåndsvisningen. Lag en ny forhåndsvisning.',
       );

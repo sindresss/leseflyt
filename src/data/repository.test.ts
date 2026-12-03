@@ -1,5 +1,5 @@
 import { addDays } from '../domain/dates';
-import { previewSingleTaskMove } from '../domain/adjustments';
+import { previewSingleTaskMove, previewPlanStartDateChange } from '../domain/adjustments';
 import type { Instant } from '../domain/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackupValidationError } from './backup';
@@ -381,6 +381,63 @@ describe('DexieAppRepository', () => {
     ).toBe(task.scheduledDate);
   });
 
+  it('flytter hele planen etter en prøveøkt, bevarer historikk og tåler gjentakelse, refresh og angre', async () => {
+    await repository.initialize({ planStartDate: '2026-08-10', now: INITIAL_NOW });
+    const initial = await repository.getSnapshot();
+    const first = initial.tasks[0]!;
+    await repository.recordManualSession({
+      taskId: first.id,
+      startPosition: 0,
+      endPosition: 5,
+      minutes: 8,
+      now: '2026-08-10T19:00:00.000Z',
+    });
+    const before = await repository.getSnapshot();
+    const firstPreview = previewPlanStartDateChange(
+      before.tasks,
+      before.reflectionPrompts,
+      before.reflectionEntries,
+      before.plan,
+      '2026-09-18',
+    );
+    await repository.applyDateChanges(firstPreview, { now: '2026-09-17T10:00:00.000Z' });
+    const moved = await repository.getSnapshot();
+    expect(moved.settings.planStartDate).toBe('2026-09-18');
+    expect(moved.plan.currentStartDate).toBe('2026-09-18');
+    expect(moved.plan.originalStartDate).toBe('2026-08-10');
+    expect(moved.sessions).toEqual(before.sessions);
+    expect(moved.bookmarks).toEqual(before.bookmarks);
+    expect(moved.tasks.find((task) => task.id === first.id)).toEqual(
+      before.tasks.find((task) => task.id === first.id),
+    );
+    for (const task of moved.tasks.filter((task) => task.id !== first.id)) {
+      expect(task.scheduledDate).toBe(addDays('2026-09-18', task.dayIndex));
+    }
+    const secondPreview = previewPlanStartDateChange(
+      moved.tasks,
+      moved.reflectionPrompts,
+      [],
+      moved.plan,
+      '2026-10-01',
+    );
+    const adjustment = await repository.applyDateChanges(secondPreview, {
+      now: '2026-09-17T11:00:00.000Z',
+    });
+    const reopened = createDexieRepository({ databaseName: repository.database.name });
+    try {
+      expect((await reopened.getSnapshot()).settings.planStartDate).toBe('2026-10-01');
+    } finally {
+      reopened.close();
+    }
+    await repository.undoAdjustment(adjustment.id, '2026-09-17T12:00:00.000Z');
+    const restored = await repository.getSnapshot();
+    expect(restored.settings.planStartDate).toBe('2026-09-18');
+    expect(restored.tasks.map((task) => task.scheduledDate)).toEqual(
+      moved.tasks.map((task) => task.scheduledDate),
+    );
+    await expect(repository.createBackup()).resolves.toBeDefined();
+  });
+
   it('lagrer før/etter-dato og oppdaterer planstart atomisk ved settings-reflow', async () => {
     await repository.initialize({ planStartDate: '2026-08-10', now: INITIAL_NOW });
     const before = await repository.getSnapshot();
@@ -407,6 +464,28 @@ describe('DexieAppRepository', () => {
     expect(snapshot.settings.planStartDate).toBe('2026-08-10');
     expect(snapshot.plan.currentStartDate).toBe('2026-08-10');
     await expect(repository.createBackup('2026-08-09T12:01:30.000Z')).resolves.toBeDefined();
+  });
+
+  it('avviser en gammel startdatoforhåndsvisning atomisk etter ny refleksjon', async () => {
+    await repository.initialize({ planStartDate: '2026-08-10', now: INITIAL_NOW });
+    const before = await repository.getSnapshot();
+    const preview = previewPlanStartDateChange(
+      before.tasks,
+      before.reflectionPrompts,
+      [],
+      before.plan,
+      '2026-09-18',
+    );
+    await repository.saveReflection({
+      promptId: before.reflectionPrompts[0]!.id,
+      value: 'Skal bli på faktisk dato.',
+      now: '2026-08-10T10:00:00.000Z',
+    });
+    const afterWriting = await repository.getSnapshot();
+    await expect(repository.applyDateChanges(preview)).rejects.toMatchObject({
+      code: 'STALE_ADJUSTMENT',
+    });
+    expect(await repository.getSnapshot()).toEqual(afterWriting);
   });
 
   it('ruller hele angreoperasjonen tilbake ved skrivefeil', async () => {

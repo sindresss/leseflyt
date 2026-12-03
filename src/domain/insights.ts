@@ -55,6 +55,7 @@ function dateForRequiredSession(
   requiredSessions: number,
   tasks: ReadingTask[],
   today: LocalDate,
+  planStartDate: LocalDate,
 ): LocalDate {
   const futureTasks = tasks
     .filter(
@@ -80,9 +81,7 @@ function dateForRequiredSession(
   let cursor = latestKnown;
   while (remaining > 0) {
     cursor = addDays(cursor, 1);
-    const dayIndex = standard[0]
-      ? standard[0].dayIndex + differenceInCalendarDays(cursor, standard[0].originalDate)
-      : differenceInCalendarDays(cursor, today);
+    const dayIndex = differenceInCalendarDays(cursor, planStartDate);
     if (cadence.size === 0 || cadence.has(((dayIndex % 7) + 7) % 7)) remaining -= 1;
   }
   return cursor;
@@ -95,6 +94,7 @@ function estimateBookCompletion(
   tasks: ReadingTask[],
   today: LocalDate,
   useActualPace: boolean,
+  planStartDate: LocalDate,
   pageFallbackMedian?: number,
 ): LocalDate | undefined {
   if (position >= book.totalUnits) return today;
@@ -122,7 +122,7 @@ function estimateBookCompletion(
         .map((task) => task.targetUnits),
     );
   if (pace === undefined || pace <= 0) return undefined;
-  return dateForRequiredSession(book, Math.ceil(remaining / pace), tasks, today);
+  return dateForRequiredSession(book, Math.ceil(remaining / pace), tasks, today, planStartDate);
 }
 
 export function calculateInsights({
@@ -179,6 +179,7 @@ export function calculateInsights({
         tasks,
         today,
         useActualPace,
+        plan.currentStartDate,
         globalPageMedian,
       ),
     };
@@ -208,8 +209,6 @@ export function calculateInsights({
 
   const weeklyRhythm = Array.from({ length: 11 }, (_, index) => {
     const week = index + 1;
-    const weekStart = addDays(plan.originalStartDate, index * 7);
-    const weekEnd = addDays(weekStart, 6);
     const plannedDays = new Set(
       tasks
         .filter(
@@ -217,9 +216,12 @@ export function calculateInsights({
         )
         .map((task) => task.scheduledDate),
     ).size;
-    const activeDays = [...activeDates].filter(
-      (date) => compareLocalDates(date, weekStart) >= 0 && compareLocalDates(date, weekEnd) <= 0,
-    ).length;
+    // Plan weeks follow their tasks, while the actual reading dates stay historical.
+    const activeDays = new Set(
+      finishedSessions
+        .filter((session) => taskMap.get(session.taskId)?.week === week)
+        .map((session) => session.activityDate),
+    ).size;
     return { week, activeDays, plannedDays };
   });
 

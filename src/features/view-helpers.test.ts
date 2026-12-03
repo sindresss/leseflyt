@@ -27,6 +27,26 @@ function snapshotWith(adjustments: PlanAdjustment[]): AppSnapshot {
 }
 
 describe('fleksdato i gjeldende plan', () => {
+  it('flytter også fleksdagen når alle tidligere oppgaver i uken er fullført', () => {
+    const snapshot = snapshotWith([]);
+    const task = snapshot.tasks.find((task) => task.dayIndex === 5)!;
+    snapshot.planAdjustments = [
+      {
+        id: 'new-start',
+        type: 'reflow',
+        createdAt: NOW,
+        anchorDate: task.originalDate,
+        newStartDate: '2026-09-18',
+        planStartDateBefore: '2026-01-05',
+        planStartDateAfter: '2026-09-18',
+        taskChanges: [{ taskId: task.id, fromDate: task.originalDate, toDate: '2026-09-23' }],
+        promptChanges: [],
+      },
+    ];
+    expect(flexDateForWeek(snapshot, 1)).toBe('2026-09-22');
+    expect(flexDateForWeek(snapshot, 1, 'original')).toBe('2026-01-09');
+  });
+
   it('flyttes ikke av en enkeltflyttet oppgave', () => {
     const snapshot = snapshotWith([]);
     const task = snapshot.tasks.find((candidate) => candidate.week === 1)!;

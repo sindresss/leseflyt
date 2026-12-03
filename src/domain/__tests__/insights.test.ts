@@ -50,6 +50,26 @@ function bookmark(
 }
 
 describe('innsikt', () => {
+  it('teller faktisk lesing i riktig planuke etter en stor datoforskyvning', () => {
+    const generated = generatePlan('2026-01-05', NOW);
+    const tasks = generated.tasks.map((task) => ({
+      ...task,
+      scheduledDate: addDays('2026-09-18', task.dayIndex),
+    }));
+    const first = tasks[0]!;
+    const result = calculateInsights({
+      books: createSeedBooks(NOW),
+      tasks,
+      bookmarks: [],
+      sessions: [session('shifted', first.id, first.bookId, '2026-09-18', 0, 5, 480)],
+      plan: { ...generated.plan, currentStartDate: '2026-09-18' },
+      today: '2026-09-18',
+    });
+    expect(result.weeklyRhythm[0]?.activeDays).toBe(1);
+    expect(result.activeDays7).toBe(1);
+    expect(result.estimatedEndDate).toBe(addDays('2026-09-18', 76));
+  });
+
   it('skiller innholdsprogresjon, registrert lesing og rytme', () => {
     const generated = generatePlan('2026-07-27', NOW);
     const books = createSeedBooks(NOW);

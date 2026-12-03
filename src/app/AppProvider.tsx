@@ -1,6 +1,13 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { previewPlanReflow, previewSingleTaskMove, todayInTimeZone } from '../domain';
+import {
+  addDays,
+  differenceInCalendarDays,
+  previewPlanReflow,
+  previewPlanStartDateChange,
+  previewSingleTaskMove,
+  todayInTimeZone,
+} from '../domain';
 import type { BookId, PlanAdjustmentPreview, SessionMode, UserSettings } from '../domain/types';
 import { appRepository } from '../data';
 import { Button, Spinner } from '../shared/ui';
@@ -208,10 +215,32 @@ function AppProviderInner({ children }: { children: ReactNode }) {
     },
     previewReflow: (newStartDate: string): PlanAdjustmentPreview | null => {
       try {
-        return previewPlanReflow(
+        const preview = previewPlanReflow(
           snapshot.tasks,
           snapshot.reflectionPrompts,
           snapshot.reflectionEntries,
+          newStartDate,
+        );
+        const anchor = snapshot.tasks.find((task) => task.id === preview.anchorTaskId)!;
+        return {
+          ...preview,
+          planStartDateBefore: snapshot.plan.currentStartDate,
+          planStartDateAfter: addDays(
+            newStartDate,
+            differenceInCalendarDays(snapshot.plan.originalStartDate, anchor.originalDate),
+          ),
+        };
+      } catch {
+        return null;
+      }
+    },
+    previewStartDateChange: (newStartDate): PlanAdjustmentPreview | null => {
+      try {
+        return previewPlanStartDateChange(
+          snapshot.tasks,
+          snapshot.reflectionPrompts,
+          snapshot.reflectionEntries,
+          snapshot.plan,
           newStartDate,
         );
       } catch {

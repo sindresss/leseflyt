@@ -53,6 +53,14 @@ export function TodayPage() {
     (session) => session.state === 'active' || session.state === 'paused',
   );
   const dayOffset = differenceInCalendarDays(today, snapshot.plan.currentStartDate);
+  const nextTaskDate = snapshot.tasks
+    .filter(
+      (task) =>
+        task.scheduledDate >= today &&
+        !['completed', 'shortCompleted', 'unneeded', 'skipped'].includes(task.status),
+    )
+    .map((task) => task.scheduledDate)
+    .sort()[0];
   const flexWeek = Array.from({ length: 7 }, (_, index) => index + 1).find(
     (week) => flexDateForWeek(snapshot, week) === today,
   );
@@ -110,6 +118,17 @@ export function TodayPage() {
               : 'Les videre i ditt eget tempo'
         }
       />
+
+      {dayOffset < 0 && tasks.length > 0 && (
+        <p className="calm-note">
+          Planens nye dag 1 er{' '}
+          {formatDate(snapshot.plan.currentStartDate, 'EEEE d. MMMM', 'inline')}. Registrert lesing
+          blir stående på faktisk dato.
+          {nextTaskDate && (
+            <> Neste planlagte økt er {formatDate(nextTaskDate, 'EEEE d. MMMM', 'inline')}.</>
+          )}
+        </p>
+      )}
 
       {activeSession && (
         <section className="active-session-banner" aria-label="Pågående leseøkt">
@@ -181,7 +200,7 @@ export function TodayPage() {
           title={dayOffset < 0 ? 'Planen begynner snart' : 'Ingen økt planlagt i dag'}
           description={
             dayOffset < 0
-              ? `Første lille økt er ${formatDate(snapshot.plan.currentStartDate, 'EEEE d. MMMM', 'inline')}.`
+              ? `Neste planlagte økt er ${formatDate(nextTaskDate ?? snapshot.plan.currentStartDate, 'EEEE d. MMMM', 'inline')}.`
               : dayOffset > 76
                 ? 'Planperioden er ferdig. Bøkene og refleksjonene dine er fortsatt her.'
                 : 'En fri dag er også en del av rytmen.'

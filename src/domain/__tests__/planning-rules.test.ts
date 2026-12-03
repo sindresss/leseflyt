@@ -8,6 +8,9 @@ import {
   generatePlan,
   getFlexDay,
   previewPlanReflow,
+  previewPlanStartDateChange,
+  addDays,
+  differenceInCalendarDays,
   previewSingleTaskMove,
   previewUndoAdjustment,
 } from '..';
@@ -42,6 +45,78 @@ describe('fleksdag', () => {
 });
 
 describe('skånsom omplanlegging', () => {
+  it('behandler valgt startdato som dag 1 også etter korte og fullførte økter', () => {
+    const generated = generatePlan('2026-01-05', NOW);
+    const tasks = generated.tasks.map((task, index) => ({
+      ...task,
+      status:
+        index === 0
+          ? ('completed' as const)
+          : index === 1
+            ? ('shortCompleted' as const)
+            : task.status,
+    }));
+    const preview = previewPlanStartDateChange(
+      tasks,
+      generated.reflectionPrompts,
+      [],
+      generated.plan,
+      '2026-09-18',
+    );
+    const applied = applyPlanAdjustmentPreview(tasks, generated.reflectionPrompts, preview);
+    expect(preview.planStartDateAfter).toBe('2026-09-18');
+    expect(applied.tasks.slice(0, 2)).toEqual(tasks.slice(0, 2));
+    for (const task of applied.tasks.slice(2)) {
+      expect(task.scheduledDate).toBe(addDays('2026-09-18', task.dayIndex));
+      expect(task.originalDate).toBe(
+        tasks.find((original) => original.id === task.id)!.originalDate,
+      );
+    }
+    expect(
+      applied.prompts.every(
+        (prompt) =>
+          prompt.scheduledDate ===
+          addDays(
+            '2026-09-18',
+            differenceInCalendarDays(prompt.originalDate, generated.plan.originalStartDate),
+          ),
+      ),
+    ).toBe(true);
+    // Juster resten intentionally has a different anchor.
+    const remainder = previewPlanReflow(tasks, generated.reflectionPrompts, [], '2026-09-18');
+    expect(remainder.taskChanges[0]?.toDate).toBe('2026-09-18');
+    expect(preview.taskChanges[0]?.toDate).toBe('2026-09-20');
+  });
+
+  it('avviser aktiv økt og en forhåndsvisning som har fått fullført lesing', () => {
+    const generated = generatePlan('2026-01-05', NOW);
+    const preview = previewPlanStartDateChange(
+      generated.tasks,
+      generated.reflectionPrompts,
+      [],
+      generated.plan,
+      '2026-01-12',
+    );
+    const active = generated.tasks.map((task, index) =>
+      index === 0 ? { ...task, status: 'inProgress' as const } : task,
+    );
+    expect(() =>
+      previewPlanStartDateChange(
+        active,
+        generated.reflectionPrompts,
+        [],
+        generated.plan,
+        '2026-01-12',
+      ),
+    ).toThrow(/aktive/);
+    const completed = generated.tasks.map((task, index) =>
+      index === 0 ? { ...task, status: 'shortCompleted' as const } : task,
+    );
+    expect(() =>
+      applyPlanAdjustmentPreview(completed, generated.reflectionPrompts, preview),
+    ).toThrow(/ny forhåndsvisning/);
+  });
+
   it('flytter bare ufullførte oppgaver etter original rytme og lar besvart refleksjon stå', () => {
     const generated = generatePlan('2026-01-05', NOW);
     const firstTwoIds = generated.tasks.slice(0, 2).map((task) => task.id);

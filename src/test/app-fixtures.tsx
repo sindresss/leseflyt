@@ -96,6 +96,7 @@ export function makeApp(snapshot = makeSnapshot(), today = TEST_TODAY): AppConte
     chooseFlexFree: vi.fn<AppContextValue['chooseFlexFree']>(noOp),
     saveReflection: vi.fn<AppContextValue['saveReflection']>(noOp),
     previewReflow: vi.fn(() => null),
+    previewStartDateChange: vi.fn(() => null),
     previewTaskMove: vi.fn(() => null),
     applyReflow: vi.fn<AppContextValue['applyReflow']>(noOp),
     moveTask: vi.fn<AppContextValue['moveTask']>(noOp),

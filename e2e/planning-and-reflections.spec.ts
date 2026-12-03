@@ -1,5 +1,69 @@
 import { expect, test } from '@playwright/test';
-import { addCalendarDays, completeOnboarding, norwayToday } from './support';
+import {
+  addCalendarDays,
+  completeOnboarding,
+  norwayToday,
+  recordManualSession,
+  expectNoHorizontalOverflow,
+} from './support';
+import { format } from 'date-fns/format';
+import { nb } from 'date-fns/locale/nb';
+import { parseISO } from 'date-fns/parseISO';
+
+for (const hasReading of [false, true]) {
+  test(`ny dag 1 følger hele appen ${hasReading ? 'etter prøveøkt' : 'uten aktivitet'}`, async ({
+    page,
+  }) => {
+    const today = norwayToday();
+    const start = addCalendarDays(today, 14);
+    const displayDate = (date: string, pattern: string) =>
+      format(parseISO(date), pattern, { locale: nb });
+    await completeOnboarding(page, { startDate: today });
+    if (hasReading) await recordManualSession(page, { endPosition: 5, minutes: 8 });
+    await page.goto('/#/innstillinger');
+    await page.getByLabel('Planens startdato').fill(start);
+    await page.getByRole('button', { name: 'Forhåndsvis endring' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Endre planens startdato' });
+    await expect(dialog.getByText(`${hasReading ? 89 : 90} oppgaver berøres`)).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await dialog.getByRole('button', { name: 'Lagre ny startdato' }).click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(page.getByLabel('Planens startdato')).toHaveValue(start);
+    await page.goto('/#/i-dag');
+    await expect(
+      page.getByText(
+        new RegExp(
+          `Neste planlagte økt er ${displayDate(addCalendarDays(start, hasReading ? 1 : 0), 'EEEE d. MMMM')}`,
+        ),
+      ),
+    ).toBeVisible();
+    await page.goto('/#/plan');
+    const period = (date: string) =>
+      `${displayDate(date, 'd. MMMM')}–${displayDate(addCalendarDays(date, 76), 'd. MMMM yyyy')}`;
+    await expect(page.getByText(period(start), { exact: true })).toBeVisible();
+    await page.getByLabel('Velg planversjon').selectOption('original');
+    await expect(page.getByText(period(today), { exact: true })).toBeVisible();
+    await page.goto('/#/boker');
+    const transitions = page.getByRole('link', { name: /^Transitions –/ });
+    await expect(
+      transitions.getByText(displayDate(addCalendarDays(start, hasReading ? 1 : 0), 'd. MMM'), {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page.goto('/#/innsikt');
+    await expect(
+      page.getByRole('heading', { name: `${hasReading ? 5 : 0} av 1040 sider` }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(displayDate(addCalendarDays(start, 76), 'd. MMMM yyyy'), { exact: true }),
+    ).toBeVisible();
+    await page.goto('/#/plan');
+    await page.getByRole('button', { name: 'Angre siste planendring' }).click();
+    await page.goto('/#/innstillinger');
+    await expect(page.getByLabel('Planens startdato')).toHaveValue(today);
+  });
+}
 
 test.describe('plan, fleks og refleksjon', () => {
   test('lar en fleksdag bli valgt som fri og husker valget', async ({ page }, testInfo) => {

@@ -17,7 +17,7 @@ describe('I dag', () => {
 
     renderWithApp(<TodayPage />, makeApp(snapshot));
 
-    expect(screen.getByText('Første lille økt er tirsdag 31. mars.')).toBeVisible();
+    expect(screen.getByText('Neste planlagte økt er tirsdag 31. mars.')).toBeVisible();
     expect(screen.queryByText(/er Tirsdag/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Se første uke/ })).toBeVisible();
   });

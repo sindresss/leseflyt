@@ -52,6 +52,7 @@ export interface AppContextValue {
   chooseFlexFree: (date: string) => Promise<void>;
   saveReflection: (promptId: string, value: string, hiddenFromToday?: boolean) => Promise<void>;
   previewReflow: (newStartDate: string) => PlanAdjustmentPreview | null;
+  previewStartDateChange: (newStartDate: string) => PlanAdjustmentPreview | null;
   previewTaskMove: (taskId: string, newDate: string) => PlanAdjustmentPreview | null;
   applyReflow: (preview: PlanAdjustmentPreview, updatePlanStartDate?: string) => Promise<void>;
   moveTask: (taskId: string, newDate: string) => Promise<void>;
