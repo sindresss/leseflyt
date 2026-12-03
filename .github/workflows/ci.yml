@@ -50,7 +50,17 @@ jobs:
         run: npx playwright test --project=mobile-chromium --project=desktop-chromium
       - name: Run WebKit project
         if: matrix.browser == 'webkit'
+        env:
+          CAPTURE_READING_DESIGN: ${{ github.ref == 'refs/heads/qa/apple-reading-dec03' && '1' || '0' }}
         run: npx playwright test --project=mobile-webkit
+      - name: Upload synthetic iPhone design review
+        if: success() && matrix.browser == 'webkit' && github.ref == 'refs/heads/qa/apple-reading-dec03'
+        uses: actions/upload-artifact@v4
+        with:
+          name: reading-design-iphone
+          path: output/playwright/design-review/*.jpg
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload Playwright diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
