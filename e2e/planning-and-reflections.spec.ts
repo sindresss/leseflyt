@@ -96,6 +96,14 @@ test.describe('plan, fleks og refleksjon', () => {
       .getByLabel('Ny startdato for første ufullførte økt')
       .fill(addCalendarDays(today, 2));
     await expect(dialog.getByText(/oppgaver får ny dato/)).toBeVisible();
+    await dialog.getByText('Se alle datoendringer').click();
+    await expect(
+      dialog.getByRole('list', { name: 'Datoendringer for leseoppgaver' }).getByRole('listitem'),
+    ).toHaveCount(90);
+    await expect(
+      dialog.getByRole('list', { name: 'Datoendringer for skrivefelt' }).getByRole('listitem'),
+    ).toHaveCount(22);
+    await expect(dialog.getByRole('button', { name: 'Lagre justeringen' })).toBeInViewport();
     await dialog.getByRole('button', { name: 'Lagre justeringen' }).click();
 
     await expect(page.getByText('Resten av planen justert')).toBeVisible();
