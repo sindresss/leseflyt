@@ -1,0 +1,151 @@
+.library-page .ui-page-header {
+  margin-block-end: 0;
+}
+
+.library-page .ui-page-header h1 {
+  margin-block-end: 0.35rem;
+}
+
+.library-page .library-shelf {
+  container: library / inline-size;
+  margin: clamp(1rem, 4vw, 2.5rem) 0 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--border);
+}
+
+.library-shelf > li {
+  --cover-width: clamp(5.75rem, 25cqi, 7.25rem);
+  --column-gap: clamp(0.65rem, 4cqi, 1.6rem);
+  position: relative;
+}
+
+.library-shelf > li + li::before {
+  position: absolute;
+  inset: 0 0 auto calc(var(--cover-width) + var(--column-gap));
+  block-size: 1px;
+  background: var(--border);
+  content: '';
+}
+
+.book-list-item.library-volume {
+  container-type: normal;
+  display: grid;
+  grid-template-columns: var(--cover-width) minmax(0, 1fr) 0.75rem;
+  grid-template-areas: 'cover title disclosure' 'cover reading disclosure';
+  align-items: center;
+  gap: 0.85rem var(--column-gap);
+  padding: clamp(1.1rem, 4cqi, 1.65rem) 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  translate: none;
+}
+
+.library-shelf .library-volume > .book-cover {
+  grid-area: cover;
+  inline-size: 100%;
+  margin: 0;
+  rotate: none;
+}
+
+.library-volume__title {
+  grid-area: title;
+  align-self: end;
+  min-inline-size: 0;
+}
+
+.library-volume__title h2 {
+  margin: 0 0 0.25rem;
+  font-size: clamp(1.18rem, 5.8cqi, 1.75rem);
+  letter-spacing: -0.025em;
+  text-wrap: initial;
+}
+
+.library-volume__title p,
+.library-volume__schedule {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.library-volume__original {
+  font-style: italic;
+}
+
+.library-volume__reading {
+  grid-area: reading;
+  align-self: start;
+  min-inline-size: 0;
+}
+
+.library-shelf .ui-progress__labels {
+  gap: 0.15rem 0.5rem;
+  margin-block-end: 0.3rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.library-shelf .ui-progress__value {
+  font-weight: 650;
+}
+
+.library-volume__schedule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.32rem;
+  align-items: center;
+  margin-block-start: 0.55rem;
+  font-size: 0.8rem;
+}
+
+.library-volume__disclosure {
+  grid-area: disclosure;
+  inline-size: 100%;
+  color: var(--text-muted);
+  transition: translate var(--duration-fast) var(--ease-calm);
+}
+
+@media (hover: hover) {
+  .library-volume:hover .library-volume__title h2 {
+    color: var(--accent);
+  }
+
+  .library-volume:hover .library-volume__disclosure {
+    translate: 2px 0;
+  }
+}
+
+@container library (min-width: 43rem) {
+  .book-list-item.library-volume {
+    grid-template-columns: var(--cover-width) minmax(0, 1fr) minmax(11rem, 30%) 1rem;
+    grid-template-areas: 'cover title reading disclosure';
+  }
+
+  .library-volume__title,
+  .library-volume__reading {
+    align-self: center;
+  }
+}
+
+/* At large text sizes, give the numbers the whole line instead of squeezing them. */
+@container library (max-width: 19rem) {
+  .library-shelf > li {
+    --cover-width: min(24cqi, 5.4rem);
+  }
+
+  .book-list-item.library-volume {
+    grid-template-areas: 'cover title disclosure' 'reading reading reading';
+  }
+
+  .library-volume__title {
+    align-self: center;
+  }
+
+  .library-shelf > li + li::before {
+    inset-inline-start: 0;
+  }
+}

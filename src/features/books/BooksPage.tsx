@@ -1,88 +1,87 @@
-import { ArrowRight, Clock3 } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
 import { BookCover, PageHeader, ProgressBar } from '../../shared/ui';
 import {
   currentBookmark,
-  formatMinutes,
   formatProgressPercent,
   formatShortDate,
   orderedBooks,
-  sessionsForBook,
   upcomingReading,
 } from '../view-helpers';
+import './library.css';
 
 export function BooksPage() {
   const { snapshot, today } = useApp();
+  const books = orderedBooks(snapshot).map((book) => ({
+    book,
+    position: currentBookmark(snapshot, book.id),
+    nextTask: upcomingReading(snapshot, today, book.id)[0],
+  }));
+  const finished = books.filter(({ book, position }) => position >= book.totalUnits).length;
   return (
-    <div className="page-stack books-page">
+    <div className="page-stack books-page library-page">
       <PageHeader
-        eyebrow="Fem bøker · én sammenheng"
         title="Bøker"
-        description="Faktisk progresjon, notater og neste lille økt."
+        description={
+          finished === 0
+            ? `${books.length} bøker i leseplanen`
+            : `${finished} av ${books.length} bøker lest`
+        }
       />
-      <div className="book-list">
-        {orderedBooks(snapshot).map((book) => {
-          const position = currentBookmark(snapshot, book.id);
+      <ul className="library-shelf" role="list">
+        {books.map(({ book, position, nextTask }) => {
           const percentLabel = formatProgressPercent(position, book.totalUnits);
-          const sessions = sessionsForBook(snapshot, book.id);
-          const minutes = sessions.reduce((sum, session) => sum + (session.activeSeconds ?? 0), 0);
-          const nextTask = upcomingReading(snapshot, today, book.id)[0];
+          const isFinished = position >= book.totalUnits;
+          const title = book.shortTitle;
           return (
-            <Link
-              to={`/boker/${book.id}`}
-              className="book-list-item"
-              aria-label={`${book.shortTitle} – ${percentLabel} fullført`}
-              key={book.id}
-            >
-              <BookCover
-                bookId={book.id}
-                title={book.shortTitle}
-                author={book.authors.join(' og ')}
-                decorative
-              />
-              <div className="book-list-item__content">
-                <div className="book-list-item__title">
-                  <div>
-                    <h2>{book.shortTitle}</h2>
-                    <p>{book.authors.join(' og ')}</p>
-                  </div>
-                  <ArrowRight aria-hidden="true" />
+            <li key={book.id}>
+              <Link
+                to={`/boker/${book.id}`}
+                className="book-list-item library-volume"
+                aria-label={`${title} – ${percentLabel} fullført`}
+                aria-describedby={`author-${book.id} schedule-${book.id}`}
+              >
+                <BookCover bookId={book.id} title={book.title} decorative />
+                <div className="library-volume__title">
+                  <h2>{title}</h2>
+                  {!book.title.startsWith(title) && (
+                    <p className="library-volume__original">{book.title}</p>
+                  )}
+                  <p id={`author-${book.id}`}>{book.authors.join(' og ')}</p>
                 </div>
-                <ProgressBar
-                  value={position}
-                  max={book.totalUnits}
-                  label={`${position} av ${book.totalUnits} ${book.unit === 'day' ? 'dagstekster' : 'sider'}`}
-                  valueLabel={`${percentLabel} fullført`}
-                  showValue
-                />
-                <dl className="book-list-item__meta">
-                  <div>
-                    <dt>Økter</dt>
-                    <dd>{sessions.length}</dd>
-                  </div>
-                  <div>
-                    <dt>Lesetid</dt>
-                    <dd>
-                      <Clock3 size={15} aria-hidden="true" /> {formatMinutes(minutes)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Neste økt</dt>
-                    <dd>
-                      {nextTask
-                        ? formatShortDate(nextTask.scheduledDate)
-                        : position >= book.totalUnits
-                          ? 'Ferdig'
-                          : 'Ikke planlagt'}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-            </Link>
+                <div className="library-volume__reading">
+                  <ProgressBar
+                    value={position}
+                    max={book.totalUnits}
+                    size="small"
+                    label={`${position} av ${book.totalUnits} ${book.unit === 'day' ? 'dagstekster' : 'sider'}`}
+                    valueLabel={`${percentLabel} fullført`}
+                    showValue
+                  />
+                  <p className="library-volume__schedule" id={`schedule-${book.id}`}>
+                    {isFinished ? (
+                      <>
+                        <Check size={14} aria-hidden="true" /> Ferdiglest
+                      </>
+                    ) : nextTask ? (
+                      <>
+                        Neste økt{' '}
+                        <time dateTime={nextTask.scheduledDate}>
+                          {formatShortDate(nextTask.scheduledDate)}
+                        </time>
+                      </>
+                    ) : (
+                      'Ingen planlagt økt'
+                    )}
+                  </p>
+                </div>
+                <ChevronRight className="library-volume__disclosure" size={16} aria-hidden="true" />
+              </Link>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </div>
   );
 }
