@@ -4,7 +4,9 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
 import type { BookId } from '../../domain/types';
 import { BookStack, Button } from '../../shared/ui';
-import { orderedBooks } from '../view-helpers';
+import { currentBookmark, orderedBooks } from '../view-helpers';
+import { draftKey, readHint, writeHint } from '../../shared/lib/local-preferences';
+import { parseLocalDate } from '../../domain/dates';
 
 interface Draft {
   startDate: string;
@@ -13,8 +15,6 @@ interface Draft {
   duration: number;
   positions: Partial<Record<BookId, number>>;
 }
-
-const DRAFT_KEY = 'leseflyt:onboarding-draft:v1';
 
 export function OnboardingPage() {
   const { snapshot, completeOnboarding } = useApp();
@@ -33,21 +33,54 @@ export function OnboardingPage() {
 
   const selectedWeekday = useMemo(() => {
     if (!draft.startDate) return '';
-    return new Intl.DateTimeFormat('nb-NO', { weekday: 'long' }).format(
-      new Date(`${draft.startDate}T12:00:00`),
-    );
+    try {
+      parseLocalDate(draft.startDate);
+      return new Intl.DateTimeFormat('nb-NO', { weekday: 'long' }).format(
+        new Date(`${draft.startDate}T12:00:00`),
+      );
+    } catch {
+      return '';
+    }
   }, [draft.startDate]);
 
   useEffect(() => {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ step, draft }));
+    writeHint(draftKey, JSON.stringify({ step, draft }));
   }, [draft, step]);
 
   if (snapshot.settings.onboardingCompleted) return <Navigate to="/i-dag" replace />;
 
-  const next = () => setStep((value) => Math.min(4, value + 1) as 1 | 2 | 3 | 4);
-  const back = () => setStep((value) => Math.max(1, value - 1) as 1 | 2 | 3 | 4);
+  const badBook = isReplay
+    ? undefined
+    : orderedBooks(snapshot).find((book) => {
+        const value = draft.positions[book.id] ?? 0;
+        return !Number.isInteger(value) || value < 0 || value > book.totalUnits;
+      });
+  const validTime = (time: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+  const timingError =
+    !validTime(draft.eveningTime) || !validTime(draft.morningTime)
+      ? 'Velg både morgen- og kveldstid.'
+      : !Number.isInteger(draft.duration) || draft.duration < 5 || draft.duration > 180
+        ? 'Velg en varighet på mellom 5 og 180 hele minutter.'
+        : '';
+  const next = () => {
+    setError('');
+    setStep((value) => Math.min(4, value + 1) as 1 | 2 | 3 | 4);
+  };
+  const back = () => {
+    setError('');
+    setStep((value) => Math.max(1, value - 1) as 1 | 2 | 3 | 4);
+  };
 
   const finish = async () => {
+    if (!isReplay && !selectedWeekday) {
+      setStep(2);
+      return;
+    }
+    if (badBook) {
+      setStep(3);
+      return;
+    }
+    if (timingError) return;
     setSaving(true);
     setError('');
     try {
@@ -58,10 +91,7 @@ export function OnboardingPage() {
         preferredDurationMinutes: draft.duration,
         bookPositions: draft.positions,
       });
-      localStorage.removeItem(DRAFT_KEY);
-      if ('storage' in navigator && 'persist' in navigator.storage) {
-        await navigator.storage.persist().catch(() => false);
-      }
+      writeHint(draftKey, null);
       void navigate('/i-dag', { replace: true });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Kunne ikke starte planen. Prøv igjen.');
@@ -130,7 +160,7 @@ export function OnboardingPage() {
             <h1 tabIndex={-1}>Hvor langt har du kommet?</h1>
             <p>
               {isReplay
-                ? 'Startposisjonene beholdes, slik at økter og bokmerker forblir urørt.'
+                ? 'Her ser du hvor langt du har lest. Bokmerkene og øktene dine beholdes.'
                 : '0 betyr ikke begynt. Har du lest side 20, skriver du 20. Du kan endre dette senere.'}
             </p>
             <div className="book-position-list">
@@ -152,14 +182,20 @@ export function OnboardingPage() {
                       min="0"
                       max={book.totalUnits}
                       inputMode="numeric"
-                      value={draft.positions[book.id] ?? 0}
+                      value={
+                        isReplay
+                          ? currentBookmark(snapshot, book.id)
+                          : (draft.positions[book.id] ?? 0)
+                      }
+                      aria-invalid={badBook?.id === book.id || undefined}
+                      aria-describedby={badBook?.id === book.id ? 'book-position-error' : undefined}
                       disabled={isReplay}
                       onChange={(event) =>
                         setDraft((value) => ({
                           ...value,
                           positions: {
                             ...value.positions,
-                            [book.id]: Math.max(0, Number(event.target.value)),
+                            [book.id]: Number(event.target.value),
                           },
                         }))
                       }
@@ -168,6 +204,11 @@ export function OnboardingPage() {
                 </label>
               ))}
             </div>
+            {badBook && (
+              <p id="book-position-error" className="form-error" role="status">
+                {badBook.shortTitle}: Velg et heltall fra 0 til {badBook.totalUnits}.
+              </p>
+            )}
           </div>
         )}
 
@@ -220,6 +261,11 @@ export function OnboardingPage() {
               <Check size={18} aria-hidden="true" />
               <span>Alt lagres privat i nettleseren på denne enheten.</span>
             </div>
+            {timingError && (
+              <p className="form-error" role="status">
+                {timingError}
+              </p>
+            )}
           </div>
         )}
       </section>
@@ -239,11 +285,14 @@ export function OnboardingPage() {
           <span />
         )}
         {step < 4 ? (
-          <Button onClick={next} disabled={step === 2 && !draft.startDate}>
+          <Button
+            onClick={next}
+            disabled={(step === 2 && !selectedWeekday) || (step === 3 && !!badBook)}
+          >
             Fortsett <ArrowRight size={18} aria-hidden="true" />
           </Button>
         ) : (
-          <Button onClick={() => void finish()} loading={saving}>
+          <Button onClick={() => void finish()} loading={saving} disabled={!!timingError}>
             Start leseplanen <ArrowRight size={18} aria-hidden="true" />
           </Button>
         )}
@@ -266,7 +315,7 @@ function loadOnboardingDraft(snapshot: ReturnType<typeof useApp>['snapshot']): {
     ),
   };
   try {
-    const parsed = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as {
+    const parsed = JSON.parse(readHint(draftKey) ?? 'null') as {
       step?: number;
       draft?: Partial<Draft>;
     } | null;

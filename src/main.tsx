@@ -4,8 +4,9 @@ import { HashRouter } from 'react-router-dom';
 import { AppProvider } from './app/AppProvider';
 import { AppRouter } from './app/Router';
 import './shared/styles.css';
+import { readHint, themeKey } from './shared/lib/local-preferences';
 
-const storedTheme = localStorage.getItem('leseflyt:theme');
+const storedTheme = readHint(themeKey);
 const initialDark =
   storedTheme === 'dark' ||
   ((storedTheme === 'system' || !storedTheme) &&

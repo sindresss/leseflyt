@@ -5,11 +5,17 @@ import {
   flexDateForWeek,
   formatDate,
   formatProgressPercent,
+  getGreeting,
   projectedTaskRanges,
   upcomingReading,
 } from './view-helpers';
 
 const NOW = '2026-01-01T10:00:00.000Z';
+
+it('lar samme øyeblikk gi riktig hilsen i den valgte tidssonen', () => {
+  expect(getGreeting('Europe/Oslo', new Date(NOW))).toBe('God formiddag');
+  expect(getGreeting('America/Los_Angeles', new Date(NOW))).toBe('God morgen');
+});
 
 function snapshotWith(adjustments: PlanAdjustment[]): AppSnapshot {
   const generated = generatePlan('2026-01-05', NOW);

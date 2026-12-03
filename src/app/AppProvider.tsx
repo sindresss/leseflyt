@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { draftKey, themeKey, writeHint } from '../shared/lib/local-preferences';
 import {
   addDays,
   differenceInCalendarDays,
@@ -37,6 +38,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 function AppProviderInner({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const [clockTick, setClockTick] = useState(0);
+  const changes = useRef<BroadcastChannel | null>(null);
   const query = useQuery({
     queryKey: SNAPSHOT_KEY,
     queryFn: async () => {
@@ -49,9 +51,35 @@ function AppProviderInner({ children }: { children: ReactNode }) {
     await client.invalidateQueries({ queryKey: SNAPSHOT_KEY });
   }, [client]);
 
+  useEffect(() => {
+    // Only an invalidation signal crosses tabs, never notes or reading history.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    window.addEventListener('pageshow', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    let channel: BroadcastChannel | undefined;
+    try {
+      channel = new BroadcastChannel('leseflyt:snapshot');
+      channel.onmessage = (event) => {
+        if (event.data === 'changed') void refresh();
+      };
+      changes.current = channel;
+    } catch {
+      /* Resuming a visible tab still refetches without BroadcastChannel. */
+    }
+    return () => {
+      changes.current = null;
+      channel?.close();
+      window.removeEventListener('pageshow', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refresh]);
+
   const mutate = useCallback(
     async <T,>(action: () => Promise<T>): Promise<T> => {
       const result = await action();
+      changes.current?.postMessage('changed');
       await refresh();
       return result;
     },
@@ -71,7 +99,7 @@ function AppProviderInner({ children }: { children: ReactNode }) {
         ?.setAttribute('content', dark ? '#171513' : '#F5F0E8');
     };
     apply();
-    localStorage.setItem('leseflyt:theme', preference);
+    writeHint(themeKey, preference);
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
   }, [query.data?.settings.theme]);
@@ -102,7 +130,7 @@ function AppProviderInner({ children }: { children: ReactNode }) {
     return (
       <main className="app-error" id="main-content">
         <p className="eyebrow">Lokale data kunne ikke åpnes</p>
-        <h1>Lesingen er ikke borte.</h1>
+        <h1>Vi får ikke åpnet leseplanen.</h1>
         <p>
           {query.error instanceof Error
             ? query.error.message
@@ -136,7 +164,6 @@ function AppProviderInner({ children }: { children: ReactNode }) {
       );
     },
     updateSettings: async (patch: Partial<UserSettings>) => {
-      if (patch.theme !== undefined) localStorage.setItem('leseflyt:theme', patch.theme);
       const mutable: Parameters<typeof appRepository.updateSettings>[0] = {};
       if (patch.name !== undefined) mutable.name = patch.name;
       if (patch.timeZone !== undefined) mutable.timeZone = patch.timeZone;
@@ -298,12 +325,16 @@ function AppProviderInner({ children }: { children: ReactNode }) {
       return { books: summary.books, sessions: summary.sessions, tasks: summary.tasks };
     },
     resetOnboarding: async () => {
+      writeHint(draftKey, null);
       await mutate(() => appRepository.resetOnboarding());
     },
     deleteAllData: async () => {
-      await appRepository.clearAll();
-      await appRepository.initialize();
-      await refresh();
+      await mutate(async () => {
+        await appRepository.clearAll();
+        writeHint(draftKey, null);
+        writeHint(themeKey, null);
+        await appRepository.initialize();
+      });
     },
   };
 

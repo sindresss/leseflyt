@@ -74,6 +74,18 @@ export function flexDateForWeek(
 
 export type DateTextContext = 'standalone' | 'inline';
 
+export function getGreeting(timeZone: string, instant = new Date()): string {
+  const hour = Number(
+    new Intl.DateTimeFormat('nb-NO', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(
+      instant,
+    ),
+  );
+  if (hour < 10) return 'God morgen';
+  if (hour < 12) return 'God formiddag';
+  if (hour < 17) return 'God ettermiddag';
+  return 'God kveld';
+}
+
 export function formatDate(
   date: string,
   pattern = 'EEEE d. MMMM',

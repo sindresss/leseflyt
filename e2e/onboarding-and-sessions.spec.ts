@@ -13,7 +13,12 @@ test.describe('onboarding og leseøkter', () => {
     await expect(page.getByRole('heading', { name: 'Velg startdato' })).toBeVisible();
     await expect(page.getByLabel('Startdato')).toHaveValue(today);
     await page.getByRole('button', { name: /Fortsett/ }).click();
-    await page.getByLabel('Sist leste side for Transitions').fill('12');
+    const position = page.getByLabel('Sist leste side for Transitions');
+    await position.fill('225');
+    await expect(position).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByText('Transitions: Velg et heltall fra 0 til 224.')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Fortsett/ })).toBeDisabled();
+    await position.fill('12');
     await page.reload();
 
     await expect(page.getByRole('heading', { name: 'Hvor langt har du kommet?' })).toBeVisible();

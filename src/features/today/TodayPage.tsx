@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
-import { differenceInCalendarDays, isRhythmComplete } from '../../domain';
+import { differenceInCalendarDays, flexSuggestion, isRhythmComplete } from '../../domain';
 import type { ReadingTask, ReflectionPrompt } from '../../domain/types';
 import {
   BookCover,
@@ -29,6 +29,7 @@ import {
   flexDateForWeek,
   formatDate,
   formatMinutes,
+  getGreeting,
   getBook,
   statusLabels,
   taskDisplayRange,
@@ -45,6 +46,7 @@ export function TodayPage() {
   const [manualTask, setManualTask] = useState<ReadingTask | null>(null);
   const [moveTask, setMoveTask] = useState<ReadingTask | null>(null);
   const [busy, setBusy] = useState('');
+  const [actionError, setActionError] = useState('');
 
   const tasks = useMemo(
     () =>
@@ -78,17 +80,15 @@ export function TodayPage() {
     tasks[0]?.week ??
     flexWeek ??
     (dayOffset >= 0 && dayOffset < 77 ? Math.floor(dayOffset / 7) + 1 : undefined);
-  const flexCandidate = useMemo(() => {
-    if (!isFlexDay || !planWeek || flexFreeChosen) return undefined;
-    return snapshot.tasks
-      .filter(
-        (task) =>
-          task.week === planWeek &&
-          task.scheduledDate < today &&
-          ['notStarted', 'partial', 'skipped'].includes(task.status),
-      )
-      .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate))[0];
-  }, [flexFreeChosen, isFlexDay, planWeek, snapshot.tasks, today]);
+  const flexCandidate =
+    flexWeek !== undefined && !flexFreeChosen && !activeSession && tasks.length === 0
+      ? flexSuggestion(
+          snapshot.tasks.filter((task) => !dynamicRange(snapshot, task).finished),
+          flexWeek,
+          today,
+          readings,
+        )
+      : undefined;
   const prompts = snapshot.reflectionPrompts.filter((prompt) => {
     if (prompt.kind !== 'reflection' || prompt.scheduledDate !== today) return false;
     return !snapshot.reflectionEntries.find((entry) => entry.promptId === prompt.id)
@@ -97,11 +97,13 @@ export function TodayPage() {
   const observations = snapshot.reflectionPrompts.filter(
     (prompt) => prompt.kind === 'observation' && prompt.scheduledDate === today,
   );
-  const greeting = getGreeting(snapshot.settings.name);
+  const greeting = getGreeting(snapshot.settings.timeZone);
   const allDone =
     tasks.length > 0 &&
     tasks.every((task) => isRhythmComplete(task.status) || dynamicRange(snapshot, task).finished);
   const showReceipt = !activeSession && readings.length > 0;
+  const flexReadingFinished =
+    isFlexDay && tasks.length === 0 && !flexCandidate && readings.length > 0;
   const showNext =
     !activeSession && nextTask && nextTask.scheduledDate > today && (!isFlexDay || !flexCandidate);
   const phase =
@@ -109,8 +111,13 @@ export function TodayPage() {
 
   const run = async (key: string, action: () => Promise<void>) => {
     setBusy(key);
+    setActionError('');
     try {
       await action();
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error ? cause.message : 'Endringen ble ikke lagret. Prøv igjen.',
+      );
     } finally {
       setBusy('');
     }
@@ -120,7 +127,9 @@ export function TodayPage() {
     <div className="page-stack today-page">
       <PageHeader
         eyebrow={formatDate(today)}
-        title={`${greeting}, ${snapshot.settings.name}`}
+        title={
+          snapshot.settings.name.trim() ? `${greeting}, ${snapshot.settings.name.trim()}` : greeting
+        }
         description={
           phase && planWeek
             ? `Uke ${planWeek} · Fase ${phase}`
@@ -130,6 +139,11 @@ export function TodayPage() {
         }
       />
 
+      {actionError && (
+        <p className="form-error" role="alert">
+          {actionError}
+        </p>
+      )}
       {dayOffset < 0 && tasks.length > 0 && (
         <p className="calm-note">
           Planens nye dag 1 er{' '}
@@ -160,7 +174,7 @@ export function TodayPage() {
           <div>
             <p className="eyebrow">Lest i dag</p>
             <h2 id="receipt-title">
-              {allDone ? 'Du er ferdig for i dag.' : 'Bokmerket er lagret.'}
+              {allDone || flexReadingFinished ? 'Du er ferdig for i dag.' : 'Bokmerket er lagret.'}
             </h2>
             <ul className="receipt-lines">
               {readings.map((s) => {
@@ -221,12 +235,16 @@ export function TodayPage() {
             ))}
           </div>
         </section>
-      ) : tasks.length > 0 || (dayOffset < 0 && showNext) ? null : isFlexDay ? (
+      ) : tasks.length > 0 ||
+        activeSession ||
+        flexReadingFinished ||
+        (dayOffset < 0 && showNext) ? null : isFlexDay ? (
         <FlexDay
           candidate={flexCandidate}
           onStart={(task) => navigate(`/okt/${task.id}`)}
           onFree={() => void run('flex-free', () => app.chooseFlexFree(today))}
           busy={busy === 'flex-free'}
+          freeChosen={flexFreeChosen}
         />
       ) : (
         <EmptyState
@@ -411,11 +429,13 @@ function FlexDay({
   onStart,
   onFree,
   busy,
+  freeChosen,
 }: {
   candidate?: ReadingTask;
   onStart: (task: ReadingTask) => void;
   onFree: () => void;
   busy: boolean;
+  freeChosen: boolean;
 }) {
   const { snapshot } = useApp();
   if (!candidate) {
@@ -423,7 +443,11 @@ function FlexDay({
       <EmptyState
         icon={<Feather aria-hidden="true" />}
         title="Fleksdag – fri med god samvittighet"
-        description="Ingen økt fra denne uken trenger oppmerksomhet."
+        description={
+          freeChosen
+            ? 'Du har valgt fri i dag. Resten av planen er uendret.'
+            : 'Ingen økt fra denne uken trenger oppmerksomhet.'
+        }
       />
     );
   }
@@ -609,20 +633,27 @@ function ManualSessionModal({ task, onClose }: { task: ReadingTask; onClose: () 
 }
 
 function MoveTaskModal({ task, onClose }: { task: ReadingTask | null; onClose: () => void }) {
-  const { moveTask, previewTaskMove } = useApp();
+  const { moveTask, previewTaskMove, today } = useApp();
   const [date, setDate] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => setDate(task?.scheduledDate ?? ''), [task?.scheduledDate]);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    setDate(task?.scheduledDate ?? '');
+    setError('');
+  }, [task?.id, task?.scheduledDate]);
   if (!task) return null;
   const preview = date ? previewTaskMove(task.id, date) : null;
   const collisionCount = preview?.collisionTaskIds?.length ?? 0;
 
   const submit = async () => {
     setSaving(true);
+    setError('');
     try {
       await moveTask(task.id, date);
       onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Økten ble ikke flyttet. Prøv igjen.');
     } finally {
       setSaving(false);
     }
@@ -633,13 +664,27 @@ function MoveTaskModal({ task, onClose }: { task: ReadingTask | null; onClose: (
         <p>Historikken beholdes. Bare denne fremtidige økten får ny dato.</p>
         <label className="field-label">
           Ny dato
-          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          <input
+            type="date"
+            min={today}
+            value={date}
+            onChange={(event) => {
+              setDate(event.target.value);
+              setError('');
+            }}
+          />
         </label>
         <div className="date-preview">
           <span>{formatDate(task.scheduledDate, 'd. MMMM')}</span>
           <MoveRight aria-hidden="true" />
           <strong>{date ? formatDate(date, 'd. MMMM') : 'Velg dato'}</strong>
         </div>
+        {date && date < today && <p className="field-hint">Velg i dag eller en senere dato.</p>}
+        {error && (
+          <p role="alert" className="form-error">
+            {error}
+          </p>
+        )}
         {collisionCount > 0 && (
           <p className="field-hint" role="status">
             Den valgte tidsluken har allerede {collisionCount}{' '}
@@ -661,12 +706,4 @@ function MoveTaskModal({ task, onClose }: { task: ReadingTask | null; onClose: (
       </div>
     </Modal>
   );
-}
-
-function getGreeting(name: string): string {
-  void name;
-  const hour = new Date().getHours();
-  if (hour < 11) return 'God morgen';
-  if (hour < 17) return 'God ettermiddag';
-  return 'God kveld';
 }
