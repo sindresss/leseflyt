@@ -488,14 +488,19 @@ function ReflowModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   const app = useApp();
   const [newDate, setNewDate] = useState(app.today);
   const [saving, setSaving] = useState(false);
-  const preview = newDate ? app.previewReflow(newDate) : null;
+  const [error, setError] = useState('');
+  const preview = newDate >= app.today ? app.previewReflow(newDate) : null;
+  const hasActiveSession = app.snapshot.sessions.some((session) => session.state !== 'completed');
 
   const submit = async () => {
     if (!preview) return;
     setSaving(true);
+    setError('');
     try {
       await app.applyReflow(preview);
       onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Kunne ikke lagre planendringen.');
     } finally {
       setSaving(false);
     }
@@ -511,7 +516,10 @@ function ReflowModal({ open, onClose }: { open: boolean; onClose: () => void }) 
             type="date"
             min={app.today}
             value={newDate}
-            onChange={(event) => setNewDate(event.target.value)}
+            onChange={(event) => {
+              setNewDate(event.target.value);
+              setError('');
+            }}
           />
         </label>
         {preview ? (
@@ -529,10 +537,20 @@ function ReflowModal({ open, onClose }: { open: boolean; onClose: () => void }) 
             {preview.taskChanges.length > 4 && (
               <small>… og {preview.taskChanges.length - 4} til</small>
             )}
+            {!!preview.collisionTaskIds?.length && (
+              <p>Etter flyttingen vil flere oppgaver dele samme tidsluke.</p>
+            )}
           </div>
         ) : (
-          <p className="field-hint">Alle planoppgaver er allerede ferdige.</p>
+          <p className="field-hint">
+            {newDate < app.today
+              ? 'Velg dagens dato eller en senere dato.'
+              : hasActiveSession
+                ? 'Avslutt den aktive leseøkten før du flytter planen.'
+                : 'Alle planoppgaver er allerede ferdige.'}
+          </p>
         )}
+        {error && <p role="alert">{error}</p>}
         <div className="button-row button-row--end">
           <Button variant="ghost" onClick={onClose}>
             Avbryt

@@ -172,7 +172,9 @@ export function InsightsPage() {
                   className={activeDays === 0 ? 'is-empty' : undefined}
                   style={{
                     height:
-                      activeDays === 0 ? '0' : `${(activeDays / Math.max(1, plannedDays)) * 100}%`,
+                      activeDays === 0
+                        ? '0'
+                        : `${Math.min(100, (activeDays / Math.max(1, plannedDays)) * 100)}%`,
                   }}
                 />
                 <small aria-hidden="true">{week}</small>

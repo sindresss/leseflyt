@@ -21,6 +21,12 @@ import { Button, Divider, Modal, PageHeader } from '../../shared/ui';
 import { currentBookmark, formatDate, orderedBooks } from '../view-helpers';
 import { SettingsForm } from './SettingsForm';
 
+function textField(data: FormData, key: string): string {
+  const value = data.get(key);
+  if (typeof value !== 'string') throw new Error('Feltet mangler.');
+  return value;
+}
+
 export function SettingsPage() {
   const app = useApp();
   const { snapshot } = app;
@@ -45,8 +51,8 @@ export function SettingsPage() {
           success="Endringene er lagret"
           onSave={(data) =>
             app.updateSettings({
-              name: String(data.get('name')).trim(),
-              timeZone: String(data.get('timeZone')),
+              name: textField(data, 'name').trim(),
+              timeZone: textField(data, 'timeZone'),
               weekStartsOn: data.get('weekStartsOn') === '0' ? 0 : 1,
             })
           }
@@ -91,8 +97,8 @@ export function SettingsPage() {
           success="Lesetidene er lagret"
           onSave={(data) =>
             app.updateSettings({
-              preferredEveningTime: String(data.get('eveningTime')),
-              preferredMorningTime: String(data.get('morningTime')),
+              preferredEveningTime: textField(data, 'eveningTime'),
+              preferredMorningTime: textField(data, 'morningTime'),
               preferredDurationMinutes: Number(data.get('duration')),
               showTimeEstimates: data.has('showTimeEstimates'),
             })
@@ -405,6 +411,16 @@ function StartDateSetting() {
         onClose={() => {
           if (!saving) setPreviewOpen(false);
         }}
+        footer={
+          <>
+            <Button variant="ghost" disabled={saving} onClick={() => setPreviewOpen(false)}>
+              Avbryt
+            </Button>
+            <Button onClick={() => void apply()} loading={saving} disabled={!preview}>
+              Lagre ny startdato
+            </Button>
+          </>
+        }
       >
         <div className="modal-form">
           <p>
@@ -448,14 +464,6 @@ function StartDateSetting() {
             )}
           </div>
           {error && <p role="alert">{error}</p>}
-          <div className="button-row button-row--end">
-            <Button variant="ghost" disabled={saving} onClick={() => setPreviewOpen(false)}>
-              Avbryt
-            </Button>
-            <Button onClick={() => void apply()} loading={saving} disabled={!preview}>
-              Lagre ny startdato
-            </Button>
-          </div>
         </div>
       </Modal>
     </div>
