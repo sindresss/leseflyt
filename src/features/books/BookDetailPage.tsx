@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Clock3, Edit3, PenLine, Trash2 } from 'lucide-react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
-import type { ReadingSession } from '../../domain/types';
+import type { Book, ReadingSession } from '../../domain/types';
+import { AutosaveStatus } from '../../shared/ui/AutosaveStatus';
+import { useAutosave } from '../../shared/lib/useAutosave';
 import { projectDynamicRanges } from '../../domain';
 import { BookCover, Button, Divider, Modal, ProgressBar, StatusLabel } from '../../shared/ui';
 import {
@@ -25,17 +27,6 @@ export function BookDetailPage() {
   const book = snapshot.books.find((item) => item.id === bookId);
   const [editOpen, setEditOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<ReadingSession | null>(null);
-  const [notes, setNotes] = useState(book?.personalNotes ?? '');
-
-  useEffect(() => setNotes(book?.personalNotes ?? ''), [book?.personalNotes]);
-  useEffect(() => {
-    if (!book || notes === book.personalNotes) return;
-    const timer = window.setTimeout(
-      () => void app.updateBook(book.id, { personalNotes: notes }),
-      600,
-    );
-    return () => window.clearTimeout(timer);
-  }, [app, book, notes]);
 
   if (!book) return <Navigate to="/boker" replace />;
   const position = currentBookmark(snapshot, book.id);
@@ -139,18 +130,7 @@ export function BookDetailPage() {
           </div>
           <PenLine aria-hidden="true" />
         </div>
-        <label className="reflection-editor">
-          <span className="sr-only">Notater om {book.shortTitle}</span>
-          <textarea
-            rows={4}
-            value={notes}
-            placeholder="Skriv noe du vil huske fra boken …"
-            onChange={(event) => setNotes(event.target.value)}
-          />
-          <small role="status">
-            {notes === book.personalNotes ? 'Lagret på denne enheten' : 'Lagrer …'}
-          </small>
-        </label>
+        <BookNotesEditor key={book.id} book={book} />
       </section>
 
       <section className="book-section" aria-labelledby="session-history-title">
@@ -245,6 +225,30 @@ export function BookDetailPage() {
 
       <EditBookModal open={editOpen} onClose={() => setEditOpen(false)} />
       <EditSessionModal session={editingSession} onClose={() => setEditingSession(null)} />
+    </div>
+  );
+}
+
+function BookNotesEditor({ book }: { book: Book }) {
+  const { updateBook } = useApp();
+  const editor = useAutosave(book.personalNotes, (text) =>
+    updateBook(book.id, { personalNotes: text }),
+  );
+  return (
+    <div className="reflection-editor">
+      <label className="sr-only" htmlFor="book-notes">
+        Notater om {book.shortTitle}
+      </label>
+      <textarea
+        id="book-notes"
+        rows={4}
+        maxLength={20000}
+        value={editor.value}
+        placeholder="Skriv noe du vil huske fra boken …"
+        onChange={(event) => editor.change(event.target.value)}
+        onBlur={editor.flush}
+      />
+      <AutosaveStatus status={editor.status} retry={editor.flush} />
     </div>
   );
 }

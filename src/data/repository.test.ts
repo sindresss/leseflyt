@@ -572,6 +572,48 @@ describe('DexieAppRepository', () => {
     expect(await repository.getSnapshot()).toEqual(afterWriting);
   });
 
+  it('beholder skrivedato ved retting og skjuling, og lar et tømt felt følge planen igjen', async () => {
+    await repository.initialize({ planStartDate: '2026-08-10', now: INITIAL_NOW });
+    const snapshot = await repository.getSnapshot();
+    const promptId = snapshot.reflectionPrompts.find((p) => p.kind === 'reflection')!.id;
+    await repository.saveReflection({
+      promptId,
+      value: 'Første ord',
+      now: '2026-08-16T10:00:00.000Z',
+    });
+    const changed = await repository.saveReflection({
+      promptId,
+      value: 'Rettet',
+      hiddenFromToday: true,
+      now: '2026-08-18T10:00:00.000Z',
+    });
+    expect(changed.writtenDate).toBe('2026-08-16');
+    const cleared = await repository.saveReflection({
+      promptId,
+      value: '',
+      now: '2026-08-19T10:00:00.000Z',
+    });
+    expect(cleared.hiddenFromToday).toBe(false);
+    const preview = previewPlanStartDateChange(
+      snapshot.tasks,
+      snapshot.reflectionPrompts,
+      [cleared],
+      snapshot.plan,
+      '2026-09-18',
+    );
+    expect(preview.promptChanges.some((change) => change.promptId === promptId)).toBe(true);
+    await repository.applyDateChanges(preview, { type: 'reflow', now: '2026-08-20T10:00:00.000Z' });
+    expect(
+      (
+        await repository.saveReflection({
+          promptId,
+          value: 'Ny refleksjon',
+          now: '2026-08-21T10:00:00.000Z',
+        })
+      ).writtenDate,
+    ).toBe('2026-08-21');
+  });
+
   it('ruller hele angreoperasjonen tilbake ved skrivefeil', async () => {
     await repository.initialize({ planStartDate: '2026-08-10', now: INITIAL_NOW });
     const before = await repository.getSnapshot();

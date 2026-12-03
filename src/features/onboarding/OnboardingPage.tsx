@@ -27,7 +27,7 @@ export function OnboardingPage() {
   const isReplay =
     snapshot.sessions.length > 0 ||
     snapshot.taskEvents.length > 0 ||
-    snapshot.reflectionEntries.length > 0 ||
+    snapshot.reflectionEntries.some((entry) => entry.value.trim()) ||
     snapshot.planAdjustments.length > 0 ||
     snapshot.bookmarks.some((event) => event.source !== 'initial');
 

@@ -106,6 +106,29 @@ test.describe('plan, fleks og refleksjon', () => {
     await expect(page.getByText('Planendring angret')).toBeVisible();
   });
 
+  test('beholder et ferskt boknotat når leseren går rett videre til en annen bok', async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== 'mobile-webkit',
+      'Mobil WebKit kontrollerer umiddelbart bokbytte.',
+    );
+    await completeOnboarding(page, { startDate: norwayToday() });
+    await page.goto('/#/boker/transitions');
+    await page
+      .getByRole('textbox', { name: 'Notater om Transitions' })
+      .fill('Notert før jeg legger fra meg boken.');
+    await page.getByRole('link', { name: 'Alle bøker' }).click();
+    await page.getByRole('link', { name: /^Vinboken –/ }).click();
+    await expect(page.getByRole('textbox', { name: 'Notater om Vinboken' })).toHaveValue('');
+    await page.getByRole('link', { name: 'Alle bøker' }).click();
+    await page.getByRole('link', { name: /^Transitions –/ }).click();
+    await page.reload();
+    await expect(page.getByRole('textbox', { name: 'Notater om Transitions' })).toHaveValue(
+      'Notert før jeg legger fra meg boken.',
+    );
+  });
+
   test('autosparer dagens refleksjon og viser den i refleksjonsarkivet', async ({
     page,
   }, testInfo) => {

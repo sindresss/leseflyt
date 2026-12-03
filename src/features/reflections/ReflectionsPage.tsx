@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useAutosave } from '../../shared/lib/useAutosave';
+import { AutosaveStatus } from '../../shared/ui/AutosaveStatus';
 import { Download, LockKeyhole, Search } from 'lucide-react';
 import { useApp } from '../../app/AppContext';
 import type { ReflectionPrompt } from '../../domain/types';
@@ -8,20 +10,27 @@ import { formatDate, getBook } from '../view-helpers';
 export function ReflectionsPage() {
   const app = useApp();
   const [query, setQuery] = useState('');
-  const prompts = useMemo(
-    () =>
-      app.snapshot.reflectionPrompts
-        .filter((prompt) => prompt.kind === 'reflection')
-        .filter((prompt) => {
-          if (!query.trim()) return true;
-          const books = prompt.bookIds.map((id) => getBook(app.snapshot, id).shortTitle).join(' ');
-          return `${prompt.text} ${prompt.label ?? ''} ${books}`
-            .toLowerCase()
-            .includes(query.toLowerCase());
-        })
-        .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate)),
-    [app.snapshot, query],
-  );
+  const prompts = useMemo(() => {
+    const writtenDates = new Map(
+      app.snapshot.reflectionEntries
+        .filter((entry) => entry.value.trim())
+        .map((entry) => [entry.promptId, entry.writtenDate]),
+    );
+    return app.snapshot.reflectionPrompts
+      .filter((prompt) => prompt.kind === 'reflection')
+      .filter((prompt) => {
+        if (!query.trim()) return true;
+        const books = prompt.bookIds.map((id) => getBook(app.snapshot, id).shortTitle).join(' ');
+        return `${prompt.text} ${prompt.label ?? ''} ${books}`
+          .toLowerCase()
+          .includes(query.toLowerCase());
+      })
+      .sort((a, b) =>
+        (writtenDates.get(a.id) ?? a.scheduledDate).localeCompare(
+          writtenDates.get(b.id) ?? b.scheduledDate,
+        ),
+      );
+  }, [app.snapshot, query]);
   const written = app.snapshot.reflectionEntries.filter((entry) => entry.value.trim()).length;
 
   return (
@@ -69,32 +78,25 @@ export function ReflectionsPage() {
 function ReflectionCard({ prompt }: { prompt: ReflectionPrompt }) {
   const app = useApp();
   const entry = app.snapshot.reflectionEntries.find((item) => item.promptId === prompt.id);
-  const [value, setValue] = useState(entry?.value ?? '');
-  const [saved, setSaved] = useState(true);
-
-  useEffect(() => setValue(entry?.value ?? ''), [entry?.value]);
-  useEffect(() => {
-    if (value === (entry?.value ?? '')) return;
-    setSaved(false);
-    const timer = window.setTimeout(() => {
-      void app.saveReflection(prompt.id, value, entry?.hiddenFromToday).then(() => setSaved(true));
-    }, 500);
-    return () => window.clearTimeout(timer);
-  }, [app, entry?.hiddenFromToday, entry?.value, prompt.id, value]);
-  useEffect(() => {
-    const flush = () => {
-      if (value !== (entry?.value ?? ''))
-        void app.saveReflection(prompt.id, value, entry?.hiddenFromToday);
-    };
-    window.addEventListener('pagehide', flush);
-    return () => window.removeEventListener('pagehide', flush);
-  }, [app, entry?.hiddenFromToday, entry?.value, prompt.id, value]);
+  const stored = useMemo(
+    () => ({ text: entry?.value ?? '', hidden: entry?.hiddenFromToday ?? false }),
+    [entry?.value, entry?.hiddenFromToday],
+  );
+  const editor = useAutosave(stored, (next) =>
+    app.saveReflection(prompt.id, next.text, next.hidden),
+  );
+  const value = editor.value.text;
 
   return (
     <article className={`reflection-card ${value.trim() ? 'reflection-card--written' : ''}`}>
       <header>
         <div>
-          <time>{formatDate(prompt.scheduledDate, 'd. MMMM yyyy')}</time>
+          <time>
+            {formatDate(
+              entry?.value.trim() ? entry.writtenDate : prompt.scheduledDate,
+              'd. MMMM yyyy',
+            )}
+          </time>
           <span>
             Uke {prompt.week} ·{' '}
             {prompt.bookIds.map((id) => getBook(app.snapshot, id).shortTitle).join(' + ')}
@@ -109,25 +111,21 @@ function ReflectionCard({ prompt }: { prompt: ReflectionPrompt }) {
           rows={4}
           value={value}
           placeholder="Skriv det som er sant akkurat nå …"
-          onChange={(event) => setValue(event.target.value)}
-          onBlur={() => {
-            if (value !== (entry?.value ?? ''))
-              void app
-                .saveReflection(prompt.id, value, entry?.hiddenFromToday)
-                .then(() => setSaved(true));
-          }}
+          maxLength={20000}
+          onChange={(event) => editor.change({ ...editor.value, text: event.target.value })}
+          onBlur={editor.flush}
         />
       </label>
       <footer>
-        <small role="status">
-          {saved ? (value ? 'Lagret på denne enheten' : 'Valgfritt') : 'Lagrer …'}
-        </small>
+        <AutosaveStatus status={editor.status} empty={!value.trim()} retry={editor.flush} />
         {value.trim() && (
           <label className="checkbox-row">
             <input
               type="checkbox"
-              checked={entry?.hiddenFromToday ?? false}
-              onChange={(event) => void app.saveReflection(prompt.id, value, event.target.checked)}
+              checked={editor.value.hidden}
+              onChange={(event) =>
+                editor.change({ ...editor.value, hidden: event.target.checked }, true)
+              }
             />{' '}
             Skjul fra I dag
           </label>

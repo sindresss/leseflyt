@@ -70,7 +70,9 @@ export function previewPlanReflow(
     }))
     .filter((change) => change.fromDate !== change.toDate);
 
-  const answeredPromptIds = new Set(entries.map((entry) => entry.promptId));
+  const answeredPromptIds = new Set(
+    entries.filter((entry) => entry.value.trim()).map((entry) => entry.promptId),
+  );
   const promptChanges = prompts
     .filter(
       (prompt) =>

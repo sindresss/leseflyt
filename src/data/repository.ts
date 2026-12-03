@@ -410,7 +410,7 @@ export class DexieAppRepository implements AppRepository {
         await Promise.all([
           this.database.sessions.count(),
           this.database.taskEvents.count(),
-          this.database.reflectionEntries.count(),
+          this.database.reflectionEntries.filter((entry) => entry.value.trim().length > 0).count(),
           this.database.planAdjustments.count(),
           this.database.bookmarks.filter((bookmark) => bookmark.source !== 'initial').count(),
         ]);
@@ -596,8 +596,12 @@ export class DexieAppRepository implements AppRepository {
           id: existing?.id ?? `reflection:${prompt.id}`,
           promptId: prompt.id,
           value: input.value,
-          writtenDate: input.writtenDate ?? localDateFromInstant(now, settings.timeZone),
-          hiddenFromToday: input.hiddenFromToday ?? existing?.hiddenFromToday ?? false,
+          writtenDate: existing?.value.trim()
+            ? existing.writtenDate
+            : (input.writtenDate ?? localDateFromInstant(now, settings.timeZone)),
+          hiddenFromToday: input.value.trim()
+            ? (input.hiddenFromToday ?? existing?.hiddenFromToday ?? false)
+            : false,
           createdAt: existing?.createdAt ?? now,
           updatedAt: now,
         });
@@ -1269,8 +1273,10 @@ export class DexieAppRepository implements AppRepository {
           session.state !== 'completed' &&
           preview.taskChanges.some((change) => change.taskId === session.taskId),
       ) ||
-      entries.some((entry) =>
-        preview.promptChanges.some((change) => change.promptId === entry.promptId),
+      entries.some(
+        (entry) =>
+          entry.value.trim().length > 0 &&
+          preview.promptChanges.some((change) => change.promptId === entry.promptId),
       )
     ) {
       throw new RepositoryError(

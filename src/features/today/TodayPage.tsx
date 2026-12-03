@@ -13,6 +13,8 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
 import { differenceInCalendarDays, flexSuggestion, isRhythmComplete } from '../../domain';
+import { useAutosave } from '../../shared/lib/useAutosave';
+import { AutosaveStatus } from '../../shared/ui/AutosaveStatus';
 import type { ReadingTask, ReflectionPrompt } from '../../domain/types';
 import {
   BookCover,
@@ -91,8 +93,9 @@ export function TodayPage() {
       : undefined;
   const prompts = snapshot.reflectionPrompts.filter((prompt) => {
     if (prompt.kind !== 'reflection' || prompt.scheduledDate !== today) return false;
-    return !snapshot.reflectionEntries.find((entry) => entry.promptId === prompt.id)
-      ?.hiddenFromToday;
+    return !snapshot.reflectionEntries.some(
+      (entry) => entry.promptId === prompt.id && entry.value.trim() && entry.hiddenFromToday,
+    );
   });
   const observations = snapshot.reflectionPrompts.filter(
     (prompt) => prompt.kind === 'observation' && prompt.scheduledDate === today,
@@ -473,47 +476,22 @@ function FlexDay({
 function ReflectionEditor({ prompt }: { prompt: ReflectionPrompt }) {
   const { snapshot, saveReflection } = useApp();
   const existing = snapshot.reflectionEntries.find((entry) => entry.promptId === prompt.id);
-  const [value, setValue] = useState(existing?.value ?? '');
-  const [saved, setSaved] = useState(Boolean(existing));
-
-  useEffect(() => {
-    setValue(existing?.value ?? '');
-  }, [existing?.value]);
-
-  useEffect(() => {
-    if (value === (existing?.value ?? '')) return;
-    setSaved(false);
-    const timer = window.setTimeout(() => {
-      void saveReflection(prompt.id, value).then(() => setSaved(true));
-    }, 500);
-    return () => window.clearTimeout(timer);
-  }, [existing?.value, prompt.id, saveReflection, value]);
-
-  useEffect(() => {
-    const flush = () => {
-      if (value !== (existing?.value ?? '')) void saveReflection(prompt.id, value);
-    };
-    window.addEventListener('pagehide', flush);
-    return () => window.removeEventListener('pagehide', flush);
-  }, [existing?.value, prompt.id, saveReflection, value]);
+  const editor = useAutosave(existing?.value ?? '', (text) => saveReflection(prompt.id, text));
 
   return (
-    <label className="reflection-editor">
-      <span>{prompt.label ?? prompt.text}</span>
+    <div className="reflection-editor">
+      <label htmlFor={prompt.id}>{prompt.label ?? prompt.text}</label>
       <textarea
+        id={prompt.id}
+        maxLength={20000}
         rows={3}
-        value={value}
+        value={editor.value}
         placeholder={prompt.label ? prompt.text : 'Skriv noen få ord …'}
-        onChange={(event) => setValue(event.target.value)}
-        onBlur={() => {
-          if (value !== (existing?.value ?? ''))
-            void saveReflection(prompt.id, value).then(() => setSaved(true));
-        }}
+        onChange={(event) => editor.change(event.target.value)}
+        onBlur={editor.flush}
       />
-      <small role="status">
-        {saved ? 'Lagret på denne enheten' : value ? 'Lagrer …' : 'Valgfritt'}
-      </small>
-    </label>
+      <AutosaveStatus status={editor.status} retry={editor.flush} empty={!editor.value.trim()} />
+    </div>
   );
 }
 
