@@ -294,8 +294,9 @@ function FinishSessionModal({ sessionId, onClose }: { sessionId: string; onClose
     >
       <div className="modal-form finish-session-form">
         {book.unit === 'day' ? (
-          <label className="meditation-choice">
+          <label className="meditation-choice" htmlFor="meditation-read">
             <input
+              id="meditation-read"
               type="checkbox"
               checked={units > 0}
               onChange={(event) =>
@@ -307,7 +308,7 @@ function FinishSessionModal({ sessionId, onClose }: { sessionId: string; onClose
               }
             />
             <span>
-              <strong>Jeg leste dagens tekst</strong>
+              Jeg leste dagens tekst
               <small>
                 Dag {Math.min(book.totalUnits, session.startPosition + 1)} av {book.totalUnits}
               </small>
